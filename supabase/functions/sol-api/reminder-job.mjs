@@ -1,3 +1,4 @@
+import {chooseWord,formatWord} from './daily-word.mjs';
 import {createTelegramSender} from './telegram-send.mjs';
 
 export function reminderPreferences(rpc){
@@ -7,7 +8,13 @@ export function reminderPreferences(rpc){
 }
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-export function reminderWorker({rpc,token,botId,origin,transport=fetch,sleep=pause,now=Date.now}){
+// The route binds both the queue and the content. A morning ticket never
+// authorizes the evening worker (or vice versa), even with a forged body.
+export const reminderWorker=options=>worker(options,'reminder');
+export const wordWorker=options=>worker(options,'word');
+
+function worker({rpc,token,botId,origin,transport=fetch,sleep=pause,now=Date.now},channel){
+ const queue=(name,args)=>rpc('sol_'+channel+'_'+name+'_v1',args);
  return async request=>{
   const ticket=request.headers.get('x-sol-job')||'';
   const respond=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -16,7 +23,7 @@ export function reminderWorker({rpc,token,botId,origin,transport=fetch,sleep=pau
   try{
    // Postgres consumes each ticket exactly once and chooses the operation.
    // No recipient, URL or text is ever taken from the HTTP request.
-   const job=await rpc('sol_reminder_ticket_v1',{p_ticket:ticket});
+   const job=await queue('ticket',{p_ticket:ticket});
    if(job!=='send'&&job!=='probe')return respond({error:'forbidden'},403);
    const sender=createTelegramSender({token,botId,origin,transport});
    const status=await sender.check();
@@ -26,19 +33,21 @@ export function reminderWorker({rpc,token,botId,origin,transport=fetch,sleep=pau
    // Up to twelve requests per wave with at least a second between waves.
    // Do not retry an uncertain delivery. The DB handles explicit retry_after.
    while(now()<deadline&&attempted<420){
-    const batch=await rpc('sol_reminder_claim_v1',{});
+    const batch=await queue('claim',{});
     if(!batch.length)break;
     const results=await Promise.all(batch.map(async row=>{
-     const outcome=await sender.send(row.chatId);
-     return {attempt:row.attempt,status:outcome.status,delay:outcome.retryAfter??null}
+     const card=channel==='word'?chooseWord(row):null;
+     const outcome=await sender.send(row.chatId,card?{id:card.id,text:formatWord(card)}:null);
+     return {attempt:row.attempt,status:outcome.status,delay:outcome.retryAfter??null,
+      ...(card?{cardId:card.id}:{})}
     }));
-    await rpc('sol_reminder_result_v1',{p_results:results});
+    await queue('result',{p_results:results});
     attempted+=results.length;
     sent+=results.filter(r=>r.status==='sent').length;
     if(batch.length<12||results.some(r=>r.status==='retry'))break;
     await sleep(1050)
    }
    return respond({bot:'ok',attempted,sent})
-  }catch{return respond({error:'reminder_unavailable'},503)}
+  }catch{return respond({error:channel+'_unavailable'},503)}
  }
 }

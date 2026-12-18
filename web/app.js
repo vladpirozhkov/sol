@@ -12,7 +12,14 @@ const sync=solSync({
   reminders?.onSync(status)
  }
 });
-let screen='home',unit=current(db),from='home',cardsFilter=-1,dictFilter=0,query='',toastTimer;
+// A Telegram button can select a public course card, never a profile or a saved word.
+function linkedWord(search){
+ const ids=new URLSearchParams(search).getAll('word');
+ if(ids.length===1&&/^m[0-9]-(0|[1-9][0-9]{0,2})$/.test(ids[0]))return byId.get(ids[0])
+}
+const dailyWord=linkedWord(location.search);
+let screen=dailyWord?'daily':'home',unit=current(db),from='home',cardsFilter=-1,dictFilter=0,query='',toastTimer;
+let detailExit='dict';
 let awardGroup=0,unlocked=new Set(),dictPage=0,dictScroll=0,chartScroll=0;
 let deck,task,quiz,summary,testChoice=null,typed=false,testText='',backTest='cards',selectedWord=null,editId=null;
 const nav=[['home','Сегодня'],['cards','Карточки'],['book','Курс'],['dict','Словарь'],['chart','Прогресс']];
@@ -334,13 +341,32 @@ function exampleNav(pairs,index){
   '<span aria-live="polite">Пример '+(index+1)+' из '+pairs.length+'</span>'+
   iconBtn('example:1','next','Следующий пример')+'</div>'
 }
+function wordDetails(w,action=''){
+ return '<div class="worddetail"><h1 lang="es">'+esc(w.es)+'</h1><h2>'+esc(w.ru)+'</h2>'+action+
+ cardExamples(w).map(([es,ru])=>'<div class="wordExample"><p lang="es">'+esc(es)+'</p><p>'+esc(ru)+'</p></div>').join('')+'</div>'+conjugation(w)
+}
+function daily(){
+ const w=dailyWord,saved=dictionaryEntry(db,w.es);
+ const action=saved?btn('detail:'+saved.id,ico('check',19)+'В словаре'+ico('next',17),'secondary wide'):
+  btn('saveDaily',ico('plus',19)+'Добавить в словарь','primary wide');
+ return main(backLine('Слово дня','home')+
+  plate(line(tag(ico('sun',17)+'Модуль '+w.u,'leveltag'),iconBtn('hearDaily','sound','Прослушать'))+
+   wordDetails(w,action),'detail'),'narrow daily')
+}
+function saveDaily(){
+ if(screen!=='daily'||dictionaryEntry(db,dailyWord.es))return;
+ // Save a new word for study without rating a card, updating the test or earning XP.
+ const previous=JSON.stringify(db);
+ record(db,dailyWord,0,'u'+dailyWord.u);
+ save();
+ if(!persisted){db=JSON.parse(previous);return notify('Не удалось сохранить слово в этом браузере.')}
+ render(true);notify('Добавлено в словарь')
+}
 function detail(){
  const w=db.lex.find(t=>t.id===selectedWord);
  const sources=[...(w.manual?['Своё слово']:[]),...w.origins.map(s=>s==='test'?'Словарный тест':'Модуль '+s.slice(1))];
  return main(backLine('Словарь','dictback',w.manual?iconBtn('edit','pencil','Изменить слово'):'')+
- plate(line(tag(sources.join(' · ')||'Карточки'),iconBtn('readword','sound','Прослушать'))+
- '<div class="worddetail"><h1>'+esc(w.es)+'</h1><h2>'+esc(w.ru)+'</h2>'+
- cardExamples(w).map(([es,ru])=>'<div class="wordExample"><p lang="es">'+esc(es)+'</p><p>'+esc(ru)+'</p></div>').join('')+'</div>'+conjugation(w),'detail')+
+ plate(line(tag(sources.join(' · ')||'Карточки'),iconBtn('readword','sound','Прослушать'))+wordDetails(w),'detail')+
  section('Как помнишь слово?')+'<div class="rates">'+ratings.map((r,i)=>btn('status:'+i,(i===w.status?ico('check',16):'')+r,'s'+i)).join('')+'</div>'+
  btn('loop:2',ico('loop')+'Повторять словарь','secondary wide')+(w.manual?btn('remove',ico('bin',18)+'Удалить своё слово','simple danger'):'') ,'narrow detailpage')
 }
@@ -526,7 +552,7 @@ function question(){
  (done?'<div class="feedback '+(ok?'good':'bad')+'" role="status"><b>'+(ok?'Верно!'+(quiz.added?' +5 XP':''):'Ответ — '+q.choices[q.correct])+'</b><p>'+q.why+'</p></div>':''),'quizbox')+
  (done?'<div class="controls">'+btn('next',quiz.i===2?'Результат':'Дальше')+'</div>':''),'narrow activity')
 }
-const screens={home,cards,book,unit:unitPage,topic:topicScreen,dict:dictionary,detail,edit:editWord,chart:progress,awards,test,flash,sentence,quiz:question,summary:results};
+const screens={home,cards,book,unit:unitPage,topic:topicScreen,dict:dictionary,daily,detail,edit:editWord,chart:progress,awards,test,flash,sentence,quiz:question,summary:results};
 const dialog=$('#modal');
 function modal(title,body){
  dialog.innerHTML=line('<h2 id="modalTitle">'+title+'</h2>',iconBtn('close','close','Закрыть'))+body;
@@ -640,8 +666,10 @@ function act(action){
  case 'quit':go(deck.exit);break;
  case 'dictfilter':dictFilter=n;dictPage=0;render();break;
  case 'page':dictPage=n;render();break;
- case 'dictback':go('dict');$('.view').scrollTop=dictScroll;break;
- case 'detail':dictScroll=$('.view').scrollTop;selectedWord=p;go('detail');break;
+ case 'hearDaily':speak(dailyWord.es);break;
+ case 'saveDaily':saveDaily();break;
+ case 'dictback':go(detailExit);$('.view').scrollTop=dictScroll;break;
+ case 'detail':detailExit=screen==='daily'?'daily':'dict';dictScroll=$('.view').scrollTop;selectedWord=p;go('detail');break;
  case 'addexample':{
   const next=$('.sampleFields[hidden]');
   if(next){

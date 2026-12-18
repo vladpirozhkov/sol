@@ -58,12 +58,17 @@ export function createTelegramSender({token, botId, origin, transport = fetch}) 
     return 'ok';
   }
 
-  async function send(chatId) {
+  async function send(chatId, word) {
     const chat = privateId(chatId);
     if (!verified || !chat) return {status: 'rejected'};
+    if (word && (!/^m[0-9]-[0-9]{1,3}$/.test(word.id) || !word.text || word.text.length > 4096)) {
+      return {status: 'rejected'};
+    }
+    const destination = word ? url + '?word=' + word.id : url;
     const {result, code, description, delay} = await call('sendMessage', {
-      chat_id: chat, text: reminder,
-      reply_markup: {inline_keyboard: [[{text: '¡Vamos!', web_app: {url}}]]}
+      chat_id: chat, text: word ? word.text : reminder,
+      ...(word ? {parse_mode: 'HTML'} : {}),
+      reply_markup: {inline_keyboard: [[{text: '¡Vamos!', web_app: {url: destination}}]]}
     });
     if (Number.isSafeInteger(result?.message_id) && result.message_id > 0 &&
         (!result.chat || result.chat.id === chat)) return {status: 'sent'};

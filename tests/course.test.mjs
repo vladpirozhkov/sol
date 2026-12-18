@@ -130,12 +130,47 @@ const cases=Object.keys(db.lex);console.log('storage bytes',JSON.stringify(db).l
 `
 require('node:test')('Full guest course with manual words, reset, quiz, all course cards and sentence variants',()=>new Function(...Object.keys(args),source+'\n'+tests)(...Object.values(args)))
 
-function scenario(name,body){
+function scenario(name,body,search){
  require('node:test')(name,()=>{
   recordMap.clear()
-  new Function(...Object.keys(args),source+'\n'+body)(...Object.values(args))
+  const input={...args,location:{...args.location,search}}
+  new Function(...Object.keys(input),source+'\n'+body)(...Object.values(input))
  })
 }
+
+scenario('Daily link only accepts a single course card and never selects a personal entry',`
+assert.equal(screen,'home')
+for(const search of ['','?word=','?word=m1-2&word=m0-10','?word=m0-999','?word=v11','?word=d1','?word=m00-10','?word=m0-02','?word=m0-5%3Csvg%3E'])assert.equal(linkedWord(search),undefined)
+for(const m of course)for(const w of m.words)assert.equal(linkedWord('?word='+w.id),w)
+`,'?word=d1')
+
+scenario('Daily Telegram link opens a study card once, saving is explicit and independent of course progress',`
+const app=document.getElementById('app'),w=byId.get('m0-10')
+assert.equal(screen,'daily')
+for(const label of ['Слово дня','Прослушать','Добавить в словарь','yo/я',w.es,w.ru,...w.forms,...cardExamples(w).flat()])assert(app.val.includes(esc(label)),label)
+assert(!app.val.includes('data-do="rate:'))
+assert.equal(db.lex.length,0)
+assert.equal(localStorage.getItem('sol.guest.v1'),null)
+act('saveDaily');act('saveDaily')
+assert(app.val.includes('В словаре'));assert(!app.val.includes('Добавить в словарь'))
+const saved=JSON.parse(localStorage.getItem('sol.guest.v1')).state
+assert.equal(saved.lex.length,1);assert.equal(saved.lex[0].es,w.es);assert.deepEqual(saved.lex[0].origins,['u0'])
+assert.equal(saved.lex[0].status,0);assert.equal(saved.xp,0);assert.deepEqual(saved.seen,{});assert.deepEqual(saved.marks,[])
+act('detail:'+saved.lex[0].id);assert.equal(screen,'detail')
+act('dictback');assert.equal(screen,'daily')
+act('home');applyState(saved);assert.equal(screen,'home')
+act('dict');act('detail:'+saved.lex[0].id);act('dictback');assert.equal(screen,'dict')
+`,'?word=m0-10')
+
+scenario('Daily card respects an existing custom translation and rating after sync',`
+const previous=fresh(false)
+const entry=record(previous,{manual:true,es:'HOLA!',ru:'здравствуй',ex:'¡Hola, Juan!',tr:'Здравствуй, Хуан!'},2)
+const original=JSON.stringify(entry)
+applyState(previous)
+assert.equal(screen,'daily');assert(document.getElementById('app').val.includes('В словаре'))
+act('saveDaily');assert.equal(db.lex.length,1);assert.equal(JSON.stringify(db.lex[0]),original)
+act('detail:'+entry.id);assert(detail().includes('здравствуй'))
+`,'?word=m0-0')
 
 scenario('Topics cover every lesson once, progress and order follow the visible deck',`
 assert.equal(courseDecks,68);assert.equal(courseLessons,480);assert.equal(courseCards,2400)

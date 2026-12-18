@@ -1,6 +1,6 @@
 import { webhook, webhookSecret } from "./webhook.mjs";
 import { profileKey, telegramVerifier } from "./auth.mjs";
-import { reminderPreferences, reminderWorker } from "./reminder-job.mjs";
+import { reminderPreferences, reminderWorker, wordWorker } from "./reminder-job.mjs";
 import { handler, supabaseRpc, supabaseStore } from "./handler.mjs";
 import { BOT_ID, WEB_ORIGIN } from "./config.mjs";
 
@@ -12,6 +12,7 @@ const origin = Deno.env.get("SOL_WEB_ORIGIN") || WEB_ORIGIN;
 const rpc = supabaseRpc(url, admin);
 const token = Deno.env.get("TELEGRAM_BOT_TOKEN")?.trim();
 const reminders = reminderWorker({rpc, token, botId: bot, origin});
+const words = wordWorker({rpc, token, botId: bot, origin});
 const sync = supabaseStore(url, admin);
 const handle = handler({
   reminder: reminderPreferences(rpc),
@@ -26,6 +27,7 @@ const botReply = webhook(origin, secret, async (userId: number) =>
 Deno.serve((request: Request) => {
   const path = new URL(request.url).pathname;
   if (path.endsWith("/reminder-job")) return reminders(request);
+  if (path.endsWith("/word-job")) return words(request);
   if (path.endsWith("/telegram")) return botReply(request);
   return handle(request);
 });

@@ -28,6 +28,7 @@ function complete(d,u){
    countSolved(d,u)===course[u].phrases.length&&d.quiz[u]>=2;
  return doneParts(d,u)===course[u].sets.length+2
 }
+function current(d){const n=course.findIndex((_,u)=>!complete(d,u));return n<0?9:n}
 function passed(d){return course.filter((_,u)=>complete(d,u)).length}
 'use strict';
 // Only personal bests that cannot be recovered from the regular course history
@@ -119,4 +120,4 @@ function achievements(d){
 const ids = new Set(course.flatMap(m=>m.sets.flatMap(s=>s.words.map(w=>w.id))));
 export const courseCardCount = ids.size;
 export const isCourseCard = id=>ids.has(id);
-export {achievements, awardGroups};
+export {achievements, awardGroups, current};

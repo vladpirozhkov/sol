@@ -168,6 +168,12 @@ input::placeholder{color:#928474}
 .worddetail h2{color:var(--red);font-size:23px;margin-top:7px}
 .worddetail p:first-of-type{margin-top:24px;font-size:20px}
 .worddetail p+p{margin-top:5px;color:var(--muted)}
+.daily .worddetail{padding:14px 0 0}
+.daily .worddetail h1{font-size:clamp(28px,8vw,36px)}
+.daily .worddetail h2{font-size:clamp(19px,5.5vw,23px)}
+.daily .wide{padding-inline:10px}
+.daily .secondary{background:var(--mint);color:#146f51}
+.daily .forms{margin-top:20px}
 .wide{margin-top:18px}
 .results{display:grid;gap:15px;margin-top:22px}
 .results span{color:var(--muted)}
