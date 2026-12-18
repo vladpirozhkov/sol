@@ -9,6 +9,8 @@ body,h1,h2,h3,p{margin:0}
  --safe-bottom:max(env(safe-area-inset-bottom,0px),var(--sol-bottom,0px));
  --nav-size:clamp(64px,9.4svh,79px);
 }
+/* Keep vertical pans native across the app, including nested controls and modal content. */
+html,body,#app,.view,dialog,#cloudNote,button,a,summary,label,input,textarea,select{touch-action:pan-y}
 html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
 body{
  position:fixed;inset:0 0 auto;display:flex;flex-direction:column;
@@ -17,17 +19,17 @@ body{
 }
 #app{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
 header{flex:none;min-width:0}
-.view,dialog,#cloudNote{overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;touch-action:pan-y pinch-zoom;overflow-wrap:anywhere}
+.view,dialog,#cloudNote{overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;overflow-wrap:anywhere}
 .view{flex:1 1 0;min-height:0;min-width:0;scroll-padding-block:15px;container-type:size}
 body:has(dialog[open]) .view{overflow:hidden}
 dialog:modal{inset-block:var(--safe-top) var(--safe-bottom)}
 dialog{max-height:calc(100% - var(--safe-top) - var(--safe-bottom) - 32px)}
 #cloudNote{flex:none;max-height:28%}
-#app>header,nav{touch-action:pinch-zoom}
+#app>header,nav,#app>header button{touch-action:none}
 main{min-width:0}
 .view>*{max-width:100%}
 button,input,select{color:inherit;font:inherit;min-width:0}
-button{padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:none;border:0;cursor:pointer;font-weight:700;line-height:1.25;-webkit-tap-highlight-color:transparent;transition:filter .15s,transform .15s,background-color .15s;touch-action:manipulation}
+button{padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:none;border:0;cursor:pointer;font-weight:700;line-height:1.25;-webkit-tap-highlight-color:transparent;transition:filter .15s,transform .15s,background-color .15s}
 button:disabled{opacity:.48;cursor:default}
 button:active:not(:disabled){transform:scale(.98)}
 @media(hover:hover){button:hover:not(:disabled){filter:brightness(.957)}.practice:hover,.row:not(:disabled):hover{transform:translateY(-2px)}nav button:not(.active):hover{background:#fff4e3}}
@@ -600,7 +602,7 @@ dialog p{margin-top:12px;color:var(--muted)}
 .lessonPager{margin:10px 0;justify-content:space-between}
 .lessonPager .round{background:transparent}
 .jump{display:flex;align-items:center;gap:6px;position:relative;padding:10px 14px;cursor:pointer;font-size:15px}
-.jump select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.jump select{font-size:16px;position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .jump:focus-within{outline:2px solid var(--orange);border-radius:20px}
 .lessonWords{grid-template-columns:100%}
 .training .desc small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

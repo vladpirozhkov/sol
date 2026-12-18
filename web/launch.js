@@ -36,22 +36,63 @@ function fitViewport(){
  const focused=document.activeElement;
  if(focused?.matches('input,textarea'))focused.scrollIntoView({block:'nearest',inline:'nearest'})
 }
-// Older WebViews can pass a pull at the scroll boundary to the whole sheet.
-// Allow native text selection, zoom and normal vertical movement inside a view.
+// Some WebViews also expose native WebKit gestures independently of touch-action.
 function containSwipes(){
- let last;
- document.addEventListener('touchstart',event=>{
-  last=event.touches.length===1?event.touches[0]:null
- },{passive:true});
- document.addEventListener('touchmove',event=>{
-  if(!last||event.touches.length!==1||!event.cancelable)return;
-  const point=event.touches[0],dx=point.clientX-last.clientX,dy=point.clientY-last.clientY;
+ const active={capture:true,passive:false};
+ const tapMs=350,driftPx=10,doubleTapPx=32;
+ const cancel=e=>{if(e.cancelable)e.preventDefault()};
+ const editable=el=>el.closest?.('input,textarea,select,[contenteditable]');
+ let last,start,previousTap,multi=false;
+ function blockGesture(e){
+  last=start=previousTap=null;
+  cancel(e)
+ }
+ for(const type of ['gesturestart','gesturechange','gestureend']){
+  document.addEventListener(type,blockGesture,active)
+ }
+ document.addEventListener('wheel',e=>{if(e.ctrlKey)cancel(e)},active);
+ document.addEventListener('dblclick',e=>{if(!editable(e.target))cancel(e)},active);
+ document.addEventListener('touchstart',e=>{
+  multi=e.touches.length>1;
+  if(multi)return blockGesture(e);
+  last=e.touches[0];
+  start={x:last.clientX,y:last.clientY,time:e.timeStamp}
+ },active);
+ document.addEventListener('touchmove',e=>{
+  if(multi||e.touches.length>1||(e.scale>0&&e.scale!==1)){
+   multi=true;return blockGesture(e)
+  }
+  if(!last||!e.touches.length)return;
+  const point=e.touches[0],dx=point.clientX-last.clientX,dy=point.clientY-last.clientY;
   last=point;
-  if(event.target.closest('input,textarea,[contenteditable]')||window.visualViewport?.scale>1)return;
-  const box=event.target.closest('.view,dialog,#cloudNote');
+  if(start&&Math.hypot(point.clientX-start.x,point.clientY-start.y)>driftPx)start=previousTap=null;
+  if(editable(e.target))return;
+  const box=e.target.closest('.view,dialog,#cloudNote');
   if(!box||Math.abs(dx)>Math.abs(dy)||box.scrollHeight<=box.clientHeight||
-    (dy>0&&box.scrollTop<=0)||(dy<0&&box.scrollTop+box.clientHeight>=box.scrollHeight-1))event.preventDefault()
- },{passive:false})
+    (dy>0&&box.scrollTop<=0)||(dy<0&&box.scrollTop+box.clientHeight>=box.scrollHeight-1))cancel(e)
+ },active);
+ document.addEventListener('touchcancel',()=>{
+  last=start=previousTap=null;multi=false
+ },true);
+ document.addEventListener('touchend',e=>{
+  if(multi||e.touches.length){
+   multi=e.touches.length>0;return blockGesture(e)
+  }
+  const tap=start,prev=previousTap;
+  last=start=previousTap=null;
+  if(!tap||e.defaultPrevented||e.timeStamp-tap.time>tapMs||editable(e.target)||
+    e.target.closest('a,label,summary'))return;
+  const point=e.changedTouches[0];
+  if(!point||Math.hypot(point.clientX-tap.x,point.clientY-tap.y)>driftPx)return;
+  const button=e.target.closest('button');
+  previousTap={...tap,time:e.timeStamp,action:button?.dataset.do};
+  if(!prev||e.timeStamp-prev.time>tapMs||Math.hypot(tap.x-prev.x,tap.y-prev.y)>doubleTapPx)return;
+  // Our controls are re-created on each render. Only take over a repeated
+  // tap on the same action, and only replace a click we actually canceled.
+  if(button&&(!button.dataset.do||button.dataset.do!==prev.action))return;
+  cancel(e);
+  if(e.defaultPrevented&&button?.isConnected&&!button.disabled)button.click()
+ },active)
 }
 function setupTelegram(){
  fitViewport();containSwipes();

@@ -233,3 +233,29 @@ act('init:fresh');assert.equal(cardExamples(db.lex[0]).length,2)
 assert.deepEqual(cardExamples({id:'d1',es:'mañana',ru:'утро',ex:'',tr:''}),[])
 assert.equal(cardExamples({id:'d2',es:'encontrar',ru:'находить',ex:'',tr:''}).length,3)
 `)
+
+scenario('Two quick taps advance buenos días from example 1 to 3 across renders without flipping the card',`
+const w=course[0].words.find(word=>word.es==='buenos días')
+startDeck([{w}],'one','Первые фразы','unit')
+act('short:0');act('flip')
+const app=document.getElementById('app')
+assert(app.val.includes('Пример 1 из 3'))
+for(const i of [1,2]){
+ const target={
+  isConnected:true,dataset:{do:'example:1'},
+  closest(s){return s==='button'||s==='button[data-do]'?this:null},
+  click(){document.events.click({target})}
+ }
+ const point={clientX:247,clientY:345}
+ const event={target,timeStamp:i*140,cancelable:true,touches:[point],changedTouches:[point],
+  preventDefault(){this.defaultPrevented=true}}
+ document.events.touchstart(event)
+ event.timeStamp+=45;event.touches=[]
+ document.events.touchend(event)
+ if(!event.defaultPrevented)target.click()
+ target.isConnected=false
+ assert.equal(!!event.defaultPrevented,i===2)
+ assert(app.val.includes('Пример '+(i+1)+' из 3'))
+ assert(deck.back&&deck.card.w===w)
+}
+`)
