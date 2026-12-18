@@ -382,7 +382,7 @@ dialog p{margin-top:12px;color:var(--muted)}
 .syncInfo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px;padding:12px 16px;background:#ffefd2;border-radius:20px}
 .syncText{display:grid;gap:2px}.syncText small{font-size:14px}
 .syncInfo a,.tgJoin{display:flex;align-items:center;gap:4px;text-decoration:none;font-size:14px}
-.syncInfo a{color:#fff;background:var(--ink);font-weight:bold}
+.syncInfo a{color:#fff;background:var(--ink);font-weight:bold;flex:none;white-space:nowrap}
 .tgJoin{color:#99400c;justify-content:center;font-weight:700;margin:-6px 0 14px;padding:8px 10px;border-radius:15px;background:#ffebd5;text-align:center}
 #cloudNote{background:#ffedd7;text-align:center;color:#853405;font-weight:700;padding:9px 14px;font-size:14px}
 #cloudNote button{text-decoration:underline;min-height:30px}
@@ -534,7 +534,7 @@ dialog p{margin-top:12px;color:var(--muted)}
  .awardText strong{font-size:clamp(15px,4.3vw,19px)}.awardText small{font-size:13px}
  .gallery .foot{font-size:14px;margin-top:15px}
 }
-@container (max-width:760px) and (max-height:735px){
+@container (max-width:760px) and (max-height:780px){
  .gallery .backline{margin-bottom:10px}
  .gallery .segment{margin:12px 0}
  .awardHero{padding:12px 18px}
@@ -554,4 +554,26 @@ dialog p{margin-top:12px;color:var(--muted)}
  .shelfInfo strong{font-size:16px}.shelfInfo b{font-size:12px}
  .shelf{gap:8px;padding:12px 10px}
  .shelfInfo .line{gap:4px}
+}
+
+@container (max-width:760px) and (max-height:646px){
+ .gallery{padding-block:8px calc(8px + var(--safe-bottom))}
+ .gallery .backline{margin-bottom:8px}
+ .awardHero{border-radius:17px;padding:7px 16px}
+ .awardHero>div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 10px}
+ .awardHero .bar{grid-column:1/-1;margin-top:3px;height:6px}
+ .awardHero strong{font-size:21px}
+ .awardHero b{font-size:13px}
+ .bigCup{width:46px;height:46px}
+ .bigCup svg:first-child{width:26px;height:26px}
+ .bigCup svg+svg{width:17px;top:-1px}
+ .bigCup svg:last-child{inset:auto -10px 2px auto;width:13px}
+ .gallery .segment{margin:8px 0 10px}
+ .gallery .segment button{min-height:34px}
+ .awards{gap:9px}
+ .awardTile{min-height:101px;gap:5px;padding-block:7px}
+ .awardTile .medal{width:40px}
+ .awardTile .medal>svg{width:19px}
+ .awardText strong{font-size:14px}
+ .gallery .foot{margin-top:8px;font-size:13px}
 }

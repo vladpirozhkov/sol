@@ -22,7 +22,11 @@ function boot(){
   iframe.srcdoc=template.replace('/**QA-SDK**/',()=>mock);grid.append(iframe);await loaded;
   const doc=iframe.contentDocument,win=iframe.contentWindow;
   await doc.fonts.ready;
-  const tick=()=>new Promise(r=>requestAnimationFrame(r));
+  const tick=()=>new Promise(r=>setTimeout(r,8));
+  const size=async(x,y)=>{
+   iframe.width=x;iframe.height=y;
+   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+  };
   const click=async q=>{const el=doc.querySelector(q);if(!el)throw Error('нет '+q);el.click();await tick()};
   const act=v=>click('[data-do="'+v+'"]');
   async function check(step,checkLast=true){
@@ -53,7 +57,7 @@ function boot(){
    if(dx>1||dy>1)problems.push('ΔX/Y '+dx+'/'+dy);
    if(bad.length)problems.push('за краем '+(bad[0].dataset.do||bad[0].className||bad[0].tagName));
    if(n&&!doc.querySelector('dialog[open]')&&win.getComputedStyle(n).position!=='static'&&[...n.querySelectorAll('button')].some(e=>{let b=e.getBoundingClientRect();return !e.contains(doc.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}))problems.push('меню перекрыто');
-   const buttons=[...main.querySelectorAll('button,a,summary')].filter(el=>el.getBoundingClientRect().width&&win.getComputedStyle(el).pointerEvents!=='none');
+   const buttons=[...main.querySelectorAll('button,a,summary')].filter(el=>(el.matches('summary')||!el.closest('details:not([open])'))&&el.getBoundingClientRect().width&&win.getComputedStyle(el).pointerEvents!=='none');
    if(buttons.length&&checkLast){
     const el=buttons.at(-1);
     for(let p=el.parentElement;p;p=p.parentElement)if(/(auto|scroll)/.test(win.getComputedStyle(p).overflowY))p.scrollTop=p.scrollHeight;
@@ -61,11 +65,12 @@ function boot(){
     let b=el.getBoundingClientRect();if(!el.contains(doc.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))problems.push('недоступна '+(el.dataset.do||el.className||el.tagName));
     win.scrollTo(0,0);
    }
+   if((step==='главная'||step.startsWith('медали '))&&overs.length)problems.push('лишний скролл '+overs.join(','));
    rows.push({name,step,problems,overs});
   }
   try {
    await check('главная');
-   iframe.width=h;iframe.height=w;await tick();await check('поворот');iframe.width=w;iframe.height=h;await check('возврат');
+   await size(h,w);await check('поворот');await size(w,h);await check('возврат');
    await act('chart');await check('прогресс');await act('settings');await check('настройки');await act('close');
    if(doc.querySelector('[data-do="awards"]')){
     await act('awards');for(let i=0;i<5;i++){
@@ -74,10 +79,10 @@ function boot(){
     await act('chartback')
    }
    await act('cards');await check('карточки');await act('test');await check('тест');await act('testback');await act('book');await check('курс');
-   await act('unit:9');await check('урок');await act('set:0');await check('слово');await act('flip');await check('перевод');await act('deckback');
+   await act('unit:9');await check('урок');await click('details summary');await check('слова урока');await act('inspect:19');await check('последнее слово');await act('deckback');await act('set:0');await check('слово');await act('flip');await check('перевод');await act('deckback');
    await act('phrases:9');await check('фраза');await act('phraseback');await act('quiz');await check('опрос');await act('answer:0');await check('ответ');
    await act('unitpage');await act('unitback');await act('dict');await check('словарь');await act('new');await check('форма');
-   await click('details summary');await check('пример');iframe.height=Math.floor(h*.57);await check('клавиатура');iframe.height=h;
+   await click('details summary');await check('пример');await size(w,Math.floor(h*.57));await check('клавиатура');await size(w,h);
    await act('editback');await act('home');await act('loop:0');await check('цикл');await act('pool');await check('диалог');await act('close');await act('stop');
    const input=doc.createElement('script');
    input.textContent='for(let j=0;j<65;j++)record(db,{es:"R".repeat(84)+j,ru:"перевод".repeat(12),manual:true},2);db.marks=Array(20).fill(1);db.xp=23820;db.history[today()]=100;render()';

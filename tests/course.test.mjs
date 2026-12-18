@@ -6,7 +6,7 @@ const path=require("node:path").join(__dirname,"../web/")
 const source=['config','vocab','modules','sets','phrases','ui','study','achievements','merge','sync','launch','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
 const recordMap=new Map()
 const dom={}
-const doc={getElementById(name){return this.querySelector('#'+name)},addEventListener(){},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){},toggle(){}},insertAdjacentHTML(){},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}
+const doc={getElementById(name){return this.querySelector('#'+name)},events:{},addEventListener(k,fn){this.events[k]=fn},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){},toggle(){}},insertAdjacentHTML(){},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}
 const args={assert,window:{scrollTo(){},addEventListener(){}},location:{hash:''},document:doc,localStorage:{getItem(k){return recordMap.get(k)||null},setItem(k,v){recordMap.set(k,v)}},FormData:class {constructor(data){return Object.entries(data)}},clearTimeout(){},setTimeout(){},console}
 const tests=`
 assert.equal(db.lex.length,0);assert(!db.demo);assert.equal(db.xp,0)
@@ -23,6 +23,15 @@ act('detail:'+uId);act('edit'); saveWord({es:'la bóveda',ru:'свод, хран
 act('dict');query='boveda';assert.equal(filtered().length,1);query=''
 act('dictfilter:2');act('loop:4');for(let i=0;i<10;i++){const old=deck.card.reverse;act('flip');act('rate:2');assert.equal(deck.card.reverse,!old)}
 assert.equal(db.records.round,10);assert(!db.records.written)
+act('loopy:1')
+const sendAnswer=value=>document.events.submit({preventDefault(){},target:{id:'translation',elements:{typed:{value}}}})
+const correct=()=>deck.card.reverse?deck.card.w.es:deck.card.w.ru
+sendAnswer('неверно');act('flip');sendAnswer(correct());act('rate:2')
+assert(!db.records.written,'retry after revealing the answer cannot count')
+for(let j=0;j<5;j++){sendAnswer(correct());act('rate:2')}
+assert.equal(db.records.written,5);assert.equal(db.records.round,16)
+assert(unlocked.has('written-5'));act('flip');act('rate:2')
+assert.equal(deck.writtenRun,0);assert.equal(db.records.written,5)
 act('stop');act('quit');act('chart');act('awards');assert.equal(screen,'awards')
 for(let i=0;i<5;i++){
  act('awardgroup:'+i);assert.equal((document.getElementById('app').val.match(/class="awardTile/g)||[]).length,6);
