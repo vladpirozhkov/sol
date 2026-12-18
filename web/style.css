@@ -616,3 +616,56 @@ dialog p{margin-top:12px;color:var(--muted)}
  .training .row{padding-block:10px;min-height:64px}
  .training .stack{gap:9px}
 }
+
+/* A deck is a small sequence of numbered lessons. */
+.topicHeading{margin:8px 0 15px}
+.topicHeading h1{font-size:clamp(28px,6.8vw,36px);margin-bottom:13px}
+.topicHeading .line{margin-bottom:10px}
+.topicScreen .row{padding-block:11px;min-height:74px}
+.topicScreen .desc small{line-height:1.28}
+.topicScreen .coin:first-child{font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.topicScreen .coin:last-child{width:30px;height:30px;border-radius:50%}
+.topicScreen .coin:last-child svg{width:18px}
+.topicScreen .finished .tag{background:var(--mint)}
+.topicScreen .stack{gap:10px}
+.topicScreen .lessonPager{margin-block:0 10px}
+.topicScreen .backline{margin-bottom:18px}
+.exampleNav{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;font-size:14px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
+.exampleNav .round{height:38px;width:38px}
+.front .exampleNav{color:#694109}
+.forms small{line-height:1.3}
+.forms small span{display:inline-block}
+.forms b{flex:none;max-width:49%;overflow-wrap:anywhere}
+.paper:has(.forms){gap:8px}
+.paper:has(.forms) .face{gap:6px;padding:2px 0}
+.paper:has(.forms) .face span{margin-top:5px}
+.worddetail .wordExample p:first-of-type{margin-top:0;font-size:18px}
+.wordExample{margin-top:18px}
+.wordExample+.wordExample{padding-top:16px;border-top:1px solid var(--border)}
+#wordform [hidden]{display:none}
+#wordform .sampleFields+.sampleFields{margin-top:16px;border-top:1px solid var(--border)}
+#wordform .sampleFields label{margin-top:12px}
+#wordform .link{margin-top:10px}
+@media(max-width:760px){
+ .topicScreen .row{min-height:65px;padding-block:10px}
+ .topicScreen .coin:first-child{width:43px;height:43px}
+ .forms small{font-size:13px}
+ .forms .line{margin-top:4px}
+ .flash .paper:has(.forms){padding-block:11px}
+ .flash .forms{padding-top:9px}
+ .flash .forms h3{font-size:16px}
+ .flash .controls{position:sticky;bottom:0;background:var(--bg);z-index:1;box-shadow:0 -7px 8px var(--bg)}
+ .exampleNav{gap:10px}
+}
+@container (height < 725px){
+ .flash .paper:has(.forms){gap:5px;padding-block:8px}
+ .flash .forms .line{margin-top:2px}
+ .flash .forms small{font-size:12px}
+ .flash .forms b{font-size:14px}
+ .flash .paper:has(.forms) .face strong{font-size:24px}
+ .flash .paper:has(.forms) .face b{font-size:18px}
+ .flash .paper:has(.forms) .face span{font-size:16px}
+ .flash .paper:has(.forms) .face small{font-size:14px}
+ .flash .backline,.flash .counter,.flash .loophead{margin-bottom:9px}
+ .flash .exampleNav .round{width:35px;height:35px}
+}

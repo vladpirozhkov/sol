@@ -5,7 +5,7 @@ const course=modules.map((m,u)=>{
  return {...m,sets,words:sets.flatMap(s=>s.words),phrases:phrases[u]};
 });
 const courseCards=course.reduce((count,m)=>count+m.words.length,0);
-const courseDecks=course.reduce((count,m)=>count+m.sets.length,0);
+const courseLessons=course.reduce((count,m)=>count+m.sets.length,0);
 const basics=vocab.map((w,i)=>({...w,id:'v'+i,base:i}));
 const allWords=[...basics,...course.flatMap(m=>m.words)];
 const byId=new Map(allWords.map(w=>[w.id,w]));
@@ -56,6 +56,7 @@ function record(state,w,status,source){
   state.lex.push(item)
  }
  if(!item.ex&&w.ex&&w.tr){item.ex=w.ex;item.tr=w.tr}
+ if(w.manual&&w.extraExamples&&!item.extraExamples)item.extraExamples=w.extraExamples.map(pair=>[...pair]);
  if(w.forms&&!item.forms)item.forms=w.forms;
  if(w.accept&&!item.accept)item.accept=w.accept;
  if(w.manual)item.manual=true;
@@ -97,14 +98,6 @@ function complete(d,u){
    countSolved(d,u)===course[u].phrases.length&&d.quiz[u]>=2;
  return doneParts(d,u)===course[u].sets.length+2
 }
-function nextDeck(d,u,after=-1){
- const sets=course[u].sets;
- for(let i=1;i<=sets.length;i++){
-  const k=(after+i)%sets.length;
-  if(packCount(d,u,k)<sets[k].words.length)return k;
- }
- return -1
-}
 function current(d){const n=course.findIndex((_,u)=>!complete(d,u));return n<0?9:n}
 function passed(d){return course.filter((_,u)=>complete(d,u)).length}
 function markStudy(d,w,status,track=false){
@@ -127,15 +120,6 @@ function checkTranslation(s,w,reverse){
  const accepted=reverse?[w.es,w.es.replace(/^(el|la|los|las) /i,'')]:
   [w.ru,base,...(w.accept||[]),...variants];
  return clean(s)!==''&&accepted.some(v=>same(s,v))
-}
-function lessonCards(d,u,k){
- const mixed=k===-1;
- const words=shuffle(mixed?course[u].words:course[u].sets[k].words);
- // Rotate through the full module before the mixed practice starts repeating.
- words.sort((a,b)=>Number(!!d.seen[a.id])-Number(!!d.seen[b.id]));
- if(mixed)words.splice(10);
- // First recognition, then alternating recall, finally independent recall.
- return words.map((w,i)=>({w,reverse:k===0?false:k===2?true:k===1?i%2===1:(i+u)%2===0}))
 }
 function loopPools(d){
  const u=current(d);

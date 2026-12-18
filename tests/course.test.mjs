@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url), __dirname=fileURLToPath(new URL('.',import.meta.url));
 const fs =require("fs"),assert=require("assert/strict")
 const path=require("node:path").join(__dirname,"../web/")
-const source=['config','vocab','modules','sets','phrases','ui','study','achievements','merge','sync','launch','reminders','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
+const source=['config','vocab','modules','sets','phrases','ui','study','lessons','examples','achievements','merge','sync','launch','reminders','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
 const recordMap=new Map()
 const dom={}
 const doc={getElementById(name){return this.querySelector('#'+name)},events:{},addEventListener(k,fn){this.events[k]=fn},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){},toggle(){}},insertAdjacentHTML(){},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}
@@ -63,20 +63,30 @@ let variants=0
 for(let u=0;u<10;u++){
  act('book');act('unit:'+u)
  let words=new Set()
- assert.equal((lessonList().match(/data-do="set:/g)||[]).length,5);
+ assert.equal((lessonList().match(/data-do="topic:/g)||[]).length,pageSpan(syllabus[u].topics.length));
  act('lessontab:1');assert.equal((lessonList().match(/data-do="inspect:/g)||[]).length,10)
  act('lessonpage:2');act('inspect:20');assert.equal(deck.card.w.id,'m'+u+'-20');act('deckback')
  act('lessontab:0')
- for(let k=0;k<course[u].sets.length;k++){
+ for(const k of syllabus[u].order){
+  const lesson=syllabus[u].byKey.get(k);
+  act('lessonpage:'+Math.floor(lesson.topic/pageSpan(syllabus[u].topics.length)));
+  assert(lessonList().includes('data-do="topic:'+lesson.topic+'"'))
+  act('topic:'+lesson.topic);assert.equal(screen,'topic')
+  assert(topicScreen().includes('data-do="set:'+k+'"'),u+' lesson '+k)
   act('set:'+k);assert.equal(deck.list.length,5)
+  assert(deck.title.startsWith(lesson.code+' · '))
   for(let i=0;i<5;i++){
    let w=deck.card.w;assert.ok(w.ex&&w.tr&&w.es&&w.ru);assert.ok(!w.forms||w.forms.length===6)
    assert(checkTranslation(w.es,w,true));assert(checkTranslation(w.ru,w,false))
+   assert.equal(cardExamples(w).length,3,w.es)
    words.add(clean(w.es));act('flip');act('rate:2');assert(dictionaryEntry(db,w.es))
   }
-  assert.equal(packCount(db,u,k),5);assert.equal(screen,'summary');reload();act('unitpage')
+  assert.equal(packCount(db,u,k),5);assert.equal(screen,'summary')
+  const following=nextLesson(db,u,k)
+  if(following>=0)assert.equal(summary.primary[0],'set:'+following)
+  reload();act(summary.secondary[0]);assert.equal(screen,'topic');act('unitpage')
  }
- assert.equal(words.size,course[u].words.length);assert.equal(nextDeck(db,u),-1)
+ assert.equal(words.size,course[u].words.length);assert.equal(nextLesson(db,u),-1)
  const before=db.xp
  act('set:-1');assert.equal(deck.list.length,10);assert.equal(unique(deck.list.map(c=>c.w)).length,10)
  for(let j=0;j<10;j++){act('flip');act('rate:2')}
@@ -119,3 +129,107 @@ console.log('all pools and delete ok')
 const cases=Object.keys(db.lex);console.log('storage bytes',JSON.stringify(db).length)
 `
 require('node:test')('Full guest course with manual words, reset, quiz, all course cards and sentence variants',()=>new Function(...Object.keys(args),source+'\n'+tests)(...Object.values(args)))
+
+function scenario(name,body){
+ require('node:test')(name,()=>{
+  recordMap.clear()
+  new Function(...Object.keys(args),source+'\n'+body)(...Object.values(args))
+ })
+}
+
+scenario('Topics cover every lesson once, progress and order follow the visible deck',`
+assert.equal(courseDecks,68);assert.equal(courseLessons,480);assert.equal(courseCards,2400)
+for(const [u,{topics,order,byKey}] of syllabus.entries()){
+ assert.deepEqual(order.toSorted((a,b)=>a-b),course[u].sets.map((_,k)=>k))
+ assert.equal(byKey.size,order.length)
+ assert.equal(topics.length,new Set(topics.map(t=>t.title)).size)
+ for(const t of topics){
+  assert(t.lessons.length>=2)
+  for(const [i,l] of t.lessons.entries()){
+   assert.equal(l.code,(t.index+1)+'.'+(i+1))
+   assert.equal(l.words,course[u].sets[l.k].words)
+  }
+ }
+}
+act('book');act('unit:1')
+assert(lessonList().includes('Числа'))
+act('topic:0')
+assert(topicScreen().includes('Урок 1'));assert(topicScreen().includes('1.1'))
+act('set:14');assert(deck.list.every(c=>!c.reverse))
+for(let i=0;i<5;i++){act('flip');act('rate:2')}
+assert.deepEqual(summary.primary,['set:15','Следующий урок'])
+act(summary.primary[0]);assert.equal(deck.k,15);assert.equal(deck.exit,'topic')
+act('deckback');assert.equal(screen,'topic')
+assert.deepEqual(topicProgress(db,1,syllabus[1].topics[0]),{studied:5,done:1,total:40,finished:false})
+act('unitpage');document.events.input({target:{id:'lessonQuery',value:'noventa'}})
+assert(lessonList().includes('1.8'));act('topic:0');assert.equal(topicPage,1)
+assert(topicScreen().includes('noventa'));act('set:20');assert(deck.list.every(c=>c.reverse))
+for(let i=0;i<5;i++){act('flip');act('rate:2')}
+assert.deepEqual(summary.primary,['set:15','Следующий урок'])
+act(summary.secondary[0]);act('unitpage');assert.equal(lessonQuery,'noventa')
+for(const l of syllabus[1].topics[0].lessons)for(const w of l.words)db.seen[w.id]=true
+assert.equal(nextLesson(db,1,20),0);assert(topicProgress(db,1,syllabus[1].topics[0]).finished)
+`)
+
+scenario('All built-in cards have three Spanish examples and translations without enlarging profiles',`
+assert.equal(allWords.length,2420)
+assert.equal(Object.keys(extraExamples).length,allWords.length)
+const examples=new Set()
+for(const w of allWords){
+ const pairs=cardExamples(w)
+ assert.equal(new Set(pairs.map(p=>clean(p[0]))).size,3,w.id)
+ assert.equal(new Set(pairs.map(p=>clean(p[1]))).size,3,w.id)
+ for(const [es,ru] of pairs){
+  assert.match(es,/[A-Za-záéíóúñ]/)
+  assert.match(ru,/[а-яё]/i)
+  assert(!examples.has(clean(es)),es);examples.add(clean(es))
+ }
+ const item=record(db,w,1)
+ assert(!item.extraExamples)
+ assert.equal(cardExamples(item).length,3,w.id)
+}
+assert.equal(examples.size,7260)
+`)
+
+scenario('The example picker, translation and compact mode work on both sides and in both directions',`
+for(const reverse of [false,true]){
+ const w=byId.get('m0-2')
+ startDeck([{w,reverse}],'one','Первые фразы','unit')
+ act('short:0')
+ const pairs=cardExamples(w)
+ for(let i=0;i<3;i++){
+  const [a,b]=reverse?pairs[i].toReversed():pairs[i]
+  assert(!deck.back);assert(flash().includes(esc(a)));assert(!flash().includes(esc(b)))
+  act('flip');assert(flash().includes(esc(a)));assert(flash().includes(esc(b)))
+  act('short:1');assert(deck.back)
+  assert(flash().includes(w.es)&&flash().includes(w.ru));assert(!flash().includes('exampleNav'))
+  for(const [es,ru] of pairs)assert(!flash().includes(esc(es))&&!flash().includes(esc(ru)))
+  act('flip');assert(!flash().includes(esc(a)));assert(!flash().includes(esc(b)))
+  act('short:0');assert(flash().includes(esc(a)));act('example:1')
+ }
+ assert.equal(deck.exampleIndex,0);act('example:-1');assert.equal(deck.exampleIndex,2)
+}
+const w=byId.get('v11')
+startDeck([{w},{w:byId.get('v10')}],'personal','Моя колода','cards')
+act('flip');act('example:1')
+for(const label of ['yo/я','tú/ты','él/он','ella/она','usted/Вы','nosotros/мы','vosotros/вы','ellos/они','ellas/они','ustedes/вы'])assert(flash().includes(label))
+assert(flash().includes('encuentro'));act('short:1')
+assert(!flash().includes('Presente'));act('short:0');act('rate:1');assert.equal(deck.exampleIndex,0)
+act('cards');act('loop:2');assert(!flash().includes('exampleNav'))
+act('flip');assert(flash().includes('Пример 1 из 3'));act('example:1');assert(flash().includes('Пример 2 из 3'))
+act('rate:1');assert(!flash().includes('exampleNav'))
+act('dict');act('detail:'+db.lex[0].id);assert(detail().includes('yo/я'))
+assert.equal((detail().match(/class="wordExample"/g)||[]).length,3)
+`)
+
+scenario('Personal examples can be edited, survive reset and never mix different word meanings',`
+const own={es:'el boceto',ru:'эскиз',ex:'Un boceto a lápiz.',tr:'Карандашный эскиз.',ex1:'Hago un boceto.',tr1:'Я делаю набросок.',ex2:'¿Es tu boceto?',tr2:'Это твой эскиз?'}
+act('dict');act('new');saveWord({...own,tr2:''});assert.equal(screen,'edit')
+saveWord({...own,ex1:own.ex});assert.equal(screen,'edit')
+saveWord(own);assert.equal(db.lex.length,1);assert.equal(cardExamples(db.lex[0]).length,3)
+act('detail:'+db.lex[0].id);act('edit');assert(editWord().includes(own.ex2))
+saveWord({...own,ex1:'',tr1:''});assert.deepEqual(cardExamples(db.lex[0]),[[own.ex,own.tr],[own.ex2,own.tr2]])
+act('init:fresh');assert.equal(cardExamples(db.lex[0]).length,2)
+assert.deepEqual(cardExamples({id:'d1',es:'mañana',ru:'утро',ex:'',tr:''}),[])
+assert.equal(cardExamples({id:'d2',es:'encontrar',ru:'находить',ex:'',tr:''}).length,3)
+`)

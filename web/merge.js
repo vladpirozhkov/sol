@@ -13,7 +13,7 @@ function mergeStudy(base, local, remote) {
   }
 
   const equal = (x, y) => x === y || (Array.isArray(x) && Array.isArray(y)
-    && x.length === y.length && x.every((v, i) => v === y[i]));
+    && x.length === y.length && x.every((v, i) => equal(v,y[i])));
   // Edits only on this device win. The server wins concurrent same-field edits.
   const pick = (b, l, r) => equal(b, r) ? l : r;
   const union = (a, b) => Array.from(new Set([...a, ...b]));
@@ -79,9 +79,13 @@ function mergeStudy(base, local, remote) {
       if (value === undefined) delete item[key];
       else item[key] = copy(value);
     }
-    // The Spanish example and its translation are a single edit. A concurrent
-    // deletion of the pair must not leave an example with no translation.
-    [item.ex,item.tr] = pick([b.ex,b.tr], [l.ex,l.tr], [r.ex,r.tr]);
+    // Pick the whole edited set. Never mix a translation with examples
+    // for a different word after a rename, deletion or offline edit.
+    const samples = w => [w.ex,w.tr,w.extraExamples];
+    const [ex,tr,extra] = pick(samples(b),samples(l),samples(r));
+    item.ex = ex; item.tr = tr;
+    if (item.manual && extra) item.extraExamples = copy(extra);
+    else delete item.extraExamples;
     item.origins = union(r.origins, l.origins);
     // A rename must not alias another live server ID or rename a course entry.
     if (!same(r.es, item.es) && (item.origins.length || remoteNames.has(clean(item.es)))) {
@@ -93,6 +97,7 @@ function mergeStudy(base, local, remote) {
     const known = allWords.find(t => same(t.es, w.es));
     const item = copy(w);
     delete item.manual;
+    delete item.extraExamples;
     if (known) {
       item.es = known.es;
       item.ru = known.ru;
@@ -113,6 +118,7 @@ function mergeStudy(base, local, remote) {
         already.manual = true;
         already.ru = item.ru;
         if (item.ex) { already.ex = item.ex; already.tr = item.tr; }
+        if (item.extraExamples) already.extraExamples = copy(item.extraExamples);
       }
       if (!already.ex && item.ex) { already.ex = item.ex; already.tr = item.tr; }
       if (!already.forms && item.forms) already.forms = item.forms;

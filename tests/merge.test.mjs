@@ -185,3 +185,25 @@ test('a removed word credit cannot claim a live card or be counted again on retr
   assert.deepEqual(m.earned,{'card:d1':2,'card:d2':2});
   assert.deepEqual(mergeStudy(b,l,m),m);
 });
+
+test('Personal example pairs merge as a single edit and are removed with the personal word', () => {
+  const b=blank()
+  add(b,'hola','привет')
+  const base=b.lex[0]
+  Object.assign(base,{ex:'Hola, Ana.',tr:'Привет, Ана.',extraExamples:[['Hola, Juan.','Привет, Хуан.']]})
+  const [l,r]=branches(b)
+  l.lex[0].extraExamples.push(['Hola, Lola.','Привет, Лола.'])
+  r.lex[0].status=0
+  const m=mergeStudy(b,l,r)
+  assert.deepEqual(m.lex[0].extraExamples,l.lex[0].extraExamples)
+  assert.equal(m.lex[0].status,0)
+  assert.notEqual(m.lex[0].extraExamples,l.lex[0].extraExamples)
+  delete r.lex[0].extraExamples
+  assert.equal(mergeStudy(b,l,r).lex[0].extraExamples,undefined)
+  r.lex=[]
+  study(l,course[0].words[0],1)
+  for(const state of [mergeStudy(b,l,r),mergeStudy(b,r,l)]){
+    assert.equal(state.lex[0].extraExamples,undefined)
+    assert.equal(state.lex[0].manual,undefined)
+  }
+})

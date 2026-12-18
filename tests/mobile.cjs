@@ -79,7 +79,11 @@ function boot(){
     await act('chartback')
    }
    await act('cards');await check('карточки');await act('test');await check('тест');await act('testback');await act('book');await check('курс');
-   await act('unit:9');await check('урок');await act('lessonpage:1');await check('новые колоды');await act('set:5');await check('новая колода');await act('deckback');await act('lessontab:1');await check('слова урока');await act('lessonpage:2');await act('inspect:20');await check('новое слово');await act('deckback');await act('lessontab:0');await act('set:0');await check('слово');await act('flip');await check('перевод');await act('deckback');
+   await act('unit:9');await check('модуль');await act('lessonpage:1');await check('колоды');
+   await act('topic:4');await check('состав колоды');await act('set:28');await check('урок');await act('deckback');await act('unitpage');
+   await act('lessontab:1');await check('слова модуля');await act('lessonpage:2');await act('inspect:20');await check('новое слово');await act('deckback');
+   await act('lessonpage:0');await act('inspect:1');await check('глагол');await act('example:1');await check('второй пример');await act('short:1');await check('кратко');await act('short:0');await act('deckback');
+   await act('lessontab:0');await act('topic:0');await act('topicpage:1');await check('остальные уроки');await act('topicpage:0');await act('set:0');await check('слово');await act('flip');await check('перевод');await act('deckback');await act('unitpage');
    await act('phrases:9');await check('фраза');await act('phraseback');await act('quiz');await check('опрос');await act('answer:0');await check('ответ');
    await act('unitpage');await act('unitback');await act('dict');await check('словарь');await act('new');await check('форма');
    await click('details summary');await check('пример');await size(w,Math.floor(h*.57));await check('клавиатура');await size(w,h);

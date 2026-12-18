@@ -6,11 +6,11 @@ import {handler} from '../supabase/functions/sol-api/handler.mjs';
 import {achievements as botAwards,courseCardCount} from '../supabase/functions/sol-api/progress.mjs';
 import {webhook} from '../supabase/functions/sol-api/webhook.mjs';
 
-const src=['vocab','modules','sets','phrases','study','achievements','merge'].map(name=>
+const src=['vocab','modules','sets','phrases','study','lessons','achievements','merge'].map(name=>
  readFileSync(new URL('../web/'+name+'.js',import.meta.url),'utf8')).join('\n;');
 const {fresh,initStudy,course,basics,clean,lessonCards,checkTranslation,record,markStudy,
- nextDeck,complete,passed,achievements,rememberBests,mergeStudy,credit,loopPools}=
- new Function(src+'\nreturn {fresh,initStudy,course,basics,clean,lessonCards,checkTranslation,record,markStudy,nextDeck,complete,passed,achievements,rememberBests,mergeStudy,credit,loopPools}')();
+ nextLesson,complete,passed,achievements,rememberBests,mergeStudy,credit,loopPools}=
+ new Function(src+'\nreturn {fresh,initStudy,course,basics,clean,lessonCards,checkTranslation,record,markStudy,nextLesson,complete,passed,achievements,rememberBests,mergeStudy,credit,loopPools}')();
 
 test('All modules expose full themed decks with translated examples and valid IDs',()=>{
  const examples=new Set(),words=new Set();
@@ -57,7 +57,7 @@ test('The previous 200-card course retains modules, XP, words and bot awards wit
  const migrated=initStudy(old);
  assert.equal(passed(migrated),10);
  assert.equal(migrated.courseVersion,2);
- assert.equal(nextDeck(migrated,0),4);
+ assert.equal(nextLesson(migrated,0),4);
  assert.equal(migrated.xp,814);
  assert.deepEqual(migrated.lex,before.lex);assert.deepEqual(migrated.seen,before.seen);
  assert.deepEqual(ids(achievements(migrated)),awards);
@@ -99,7 +99,8 @@ test('A complete course plus 1500 personal words syncs and the bot reports uniqu
   const item=markStudy(d,w,2,true);credit(d,'card:'+item.id,2)
  }
  for(let i=0;i<1500;i++)record(d,{es:'palabra propia '+i,ru:'своё слово '+i,manual:true,
-  ex:'Es mi ejemplo número '+i+'.',tr:'Это мой пример номер '+i+'.'},2);
+  ex:'Es mi ejemplo número '+i+'.',tr:'Это мой пример номер '+i+'.',
+  extraExamples:[['¿Te gusta este ejemplo?','Тебе нравится этот пример?'],['Es un buen ejemplo.','Это хороший пример.']]},2);
  rememberBests(d);assert.ok(validState(d));assert.ok(d.lex.length>3700);
  const request=JSON.stringify({op:'write',initData:'test',rev:0,state:d});
  assert.ok(Buffer.byteLength(request)<1850000);

@@ -10,7 +10,7 @@ const stateKeys = new Set([
 ]);
 const recordLimits = {personal: 2000, known: maxDictionary, dictionary: maxDictionary, round: 1000000, written: 1000000};
 const wordKeys = new Set([
-  'id', 'es', 'ru', 'ex', 'tr', 'origins', 'added', 'status', 'forms', 'accept', 'manual'
+  'id', 'es', 'ru', 'ex', 'tr', 'extraExamples', 'origins', 'added', 'status', 'forms', 'accept', 'manual'
 ]);
 
 const record = x => x !== null && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype;
@@ -36,6 +36,9 @@ function dictionary(lex, serial) {
         !day(w.added) || !rating(w.status) ||
         !nonempty(w.es, 90) || !nonempty(w.ru, 90) ||
         !text(w.ex, 180) || !text(w.tr, 180) || Boolean(w.ex) !== Boolean(w.tr) ||
+        ('extraExamples' in w && (w.manual !== true || !nonempty(w.ex,180) || !nonempty(w.tr,180) ||
+          !list(w.extraExamples, 2, pair => list(pair, 2, v => nonempty(v,180)) && pair.length === 2) ||
+          w.extraExamples.length === 0)) ||
         !list(w.origins, 11, origin) || !unique(w.origins) ||
         ('manual' in w && typeof w.manual !== 'boolean') ||
         ('forms' in w && !(list(w.forms, 6, v => nonempty(v, 90)) && w.forms.length === 6)) ||

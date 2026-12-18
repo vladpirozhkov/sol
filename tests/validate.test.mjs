@@ -105,3 +105,20 @@ test('rejects duplicate IDs, dictionary keys, invalid HTML and malformed entries
   s.lex = Array(maxDictionary+1).fill(s.lex[0]);
   assert.equal(validState(s), false);
 });
+
+test('Personal examples require up to two extra translated pairs with a primary example',()=>{
+  const state=ownWord(),w=state.lex[0],pair=['Es un águila.','Это орёл.']
+  w.extraExamples=[pair]
+  assert.equal(validState(state),false)
+  w.ex='El águila vuela.';w.tr='Орёл летит.'
+  assert(validState(state))
+  w.extraExamples=[pair,['¿Ves el águila?','Видишь орла?']]
+  assert(validState(state))
+  delete w.manual
+  assert.equal(validState(state),false)
+  w.manual=true
+  for(const bad of [false,null,{},[],[pair,pair,pair],['Hola'],[['a','']],[[1,'b']],[[null,'b']],[['<b>','текст']],[['a','b'.repeat(181)]],[['a','b','c']]]){
+    w.extraExamples=bad
+    assert.equal(validState(state),false,JSON.stringify(bad))
+  }
+})
