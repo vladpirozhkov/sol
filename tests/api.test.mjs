@@ -14,8 +14,8 @@ const account = id => createHash('sha256').update('sol:v1:' + bot + ':' + id).di
 
 // The fixture signs the decoded values in Telegram's canonical order. Its
 // transport order differs and exercises URL escapes, Unicode and '=' in values.
-function launch(id, date = now, botId = bot, key = privateKey) {
-  const user = JSON.stringify({id, first_name:id === alice ? 'Аня + ñ' : 'Даниэль'});
+function launch(id, date = now, botId = bot, key = privateKey, writeAccess = undefined) {
+  const user = JSON.stringify({id, allows_write_to_pm:writeAccess, first_name:id === alice ? 'Аня + ñ' : 'Даниэль'});
   const query = 'demo+abc=';
   const message = [botId + ':WebAppData', 'auth_date=' + date, 'query_id=' + query, 'user=' + user].join('\n');
   const signature = sign(null, Buffer.from(message), key).toString('base64url');
@@ -188,4 +188,12 @@ test('RPC adapter uses service headers, exact read/write parameters, no redirect
   }
   const fail=supabaseStore(url,'sb_secret_fixture',async ()=>new Response('private',{status:500}));
   await assert.rejects(fail(key,null,null),{message:'storage_unavailable'});
+});
+
+test('Write access and chat ID come from signed user data only',async()=>{
+ const raw=launch(alice,now,bot,privateKey,true);
+ assert.equal((await verify(raw)).chatId,alice);
+ assert.equal((await verify(raw)).allowsWrite,true);
+ assert.equal((await verify(launch(alice))).allowsWrite,false);
+ assert.equal(await verify(raw.replace('true','false')),null)
 });

@@ -1,10 +1,16 @@
 'use strict';
 const $=s=>document.querySelector(s);
 let db=fresh(false),persisted=true,loaded=false;
+const reminders=inTelegram?solReminders({
+ raw:launchRaw,endpoint:SOL_CONFIG.endpoint,telegram:tg,onChange:paintReminder
+}):null;
 const sync=solSync({
  raw:launchRaw,endpoint:SOL_CONFIG.endpoint,
  storage:{getItem:key=>localStorage.getItem(key),setItem:(key,v)=>localStorage.setItem(key,v)},
- onState:applyState,onStatus:syncStatus
+ onState:applyState,onStatus(status){
+  syncStatus(status);
+  reminders?.onSync(status)
+ }
 });
 let screen='home',unit=current(db),from='home',cardsFilter=-1,dictFilter=0,query='',toastTimer;
 let awardGroup=0,unlocked=new Set(),dictPage=0,dictScroll=0,chartScroll=0;
@@ -363,10 +369,30 @@ function modal(title,body){
  dialog.innerHTML=line('<h2 id="modalTitle">'+title+'</h2>',iconBtn('close','close','Закрыть'))+body;
  if(!dialog.open)dialog.showModal()
 }
+function reminderControl(){
+ if(!reminders)return '';
+ return '<div class="reminderSetting">'+
+  btn('reminder','<span>Напоминание о занятии<small>Каждый день в 19:00 по твоему времени</small></span>'+
+   '<span class="reminderSwitch" aria-hidden="true"></span>','reminderButton',
+   'id="reminderButton" role="switch" aria-checked="false" aria-describedby="reminderNote" disabled')+
+  '<small id="reminderNote" role="status"></small>'+btn('reminderRetry','Проверить ещё раз','link','id="reminderRetry" hidden')+'</div>'
+}
+function paintReminder(){
+ const button=$('#reminderButton');
+ if(!button||!reminders)return;
+ const {enabled,busy,note,retry}=reminders.state;
+ button.disabled=busy||enabled===null;
+ button.setAttribute('aria-checked',String(enabled===true));
+ button.setAttribute('aria-busy',String(busy));
+ $('#reminderRetry').hidden=!retry;
+ $('#reminderNote').textContent=note||(enabled===null?'Ждём подключения к Sol…':
+  busy?'Проверяем настройку…':enabled?'Включено. Отключить можно здесь.':'Выключено.')
+}
 function settings(mode){
  if(mode)return modal('Сбросить прогресс?','<p>Баллы, история занятий и слова из уроков будут удалены'+(inTelegram?' на всех твоих устройствах':' в этом браузере')+'. Свои слова сохранятся.</p>'+btn('init:fresh','Сбросить прогресс','primary red')+btn('close','Отмена','simple'));
  modal('Настройки','<p>'+esc(authMessages[sync.status])+'</p><p>'+(inTelegram?'Занятия и личные слова привязаны к твоему аккаунту Telegram. Для продолжения на другом устройстве открой этого же бота.':'Для синхронизации между устройствами открой Sol в Telegram. Гостевые занятия хранятся отдельно.')+'</p>'+
- (inTelegram?btn('sync','Синхронизировать'):'')+btn('test',db.attempt.length?'Продолжить тест':'Пройти свой тест','secondary')+btn('ask:fresh','Начать с нуля','simple'))
+ reminderControl()+(inTelegram?btn('sync','Синхронизировать'):'')+btn('test',db.attempt.length?'Продолжить тест':'Пройти свой тест','secondary')+btn('ask:fresh','Начать с нуля','simple'));
+ if(reminders){paintReminder();reminders.refresh()}
 }
 function render(keep=false){
  const y=keep?$('.view')?.scrollTop||0:0;
@@ -387,6 +413,8 @@ function act(action){
  switch(a){
  case 'sync':if(dialog.open)dialog.close();sync.retry();break;
  case 'settings':settings();break;
+ case 'reminder':reminders?.toggle();break;
+ case 'reminderRetry':reminders?.refresh('retry');break;
  case 'awards':chartScroll=$('.view').scrollTop;go('awards');break;
  case 'awardgroup':awardGroup=n;render(true);break;
  case 'award':showAward(p);break;
@@ -547,11 +575,13 @@ function applyState(next){
 }
 window.addEventListener('storage',event=>sync.receiveEvent(event));
 window.addEventListener('pagehide',()=>sync.flush());
-window.addEventListener('online',()=>sync.resume());
-window.addEventListener('focus',()=>sync.resume());
+function resumeSol(){sync.resume();reminders?.refresh()}
+window.addEventListener('online',resumeSol);
+window.addEventListener('focus',resumeSol);
+if(reminders&&uiVersion('8.0'))tgRun(()=>tg.onEvent('activated',()=>reminders.refresh()));
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){sync.flush();return}
  if(loaded&&db.last!==today()){rollover(db);if(screen==='home'||screen==='chart')render()}
- sync.resume()
+ resumeSol()
 });
 beginSol();

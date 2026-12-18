@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url), __dirname=fileURLToPath(new URL('.',import.meta.url));
 const fs =require("fs"),assert=require("assert/strict")
 const path=require("node:path").join(__dirname,"../web/")
-const source=['config','vocab','modules','sets','phrases','ui','study','achievements','merge','sync','launch','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
+const source=['config','vocab','modules','sets','phrases','ui','study','achievements','merge','sync','launch','reminders','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
 const recordMap=new Map()
 const dom={}
 const doc={getElementById(name){return this.querySelector('#'+name)},events:{},addEventListener(k,fn){this.events[k]=fn},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){},toggle(){}},insertAdjacentHTML(){},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}

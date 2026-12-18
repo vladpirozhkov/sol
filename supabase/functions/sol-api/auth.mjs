@@ -23,9 +23,9 @@ export function telegramVerifier(botId,publicHex=PRODUCTION_KEY){
    const bytes=Uint8Array.from(atob(sig.slice(0,86).replaceAll('-','+').replaceAll('_','/')+'=='),c=>c.charCodeAt(0));
    const input=encoder.encode(botId+':WebAppData\n'+pairs.sort((a,b)=>a.split('=')[0]<b.split('=')[0]?-1:1).join('\n'));
    if(!(await crypto.subtle.verify('Ed25519',publicKey,bytes,input)))return null;
-   const {id,first_name}=JSON.parse(fields.get('user'));
+   const {id,first_name,allows_write_to_pm}=JSON.parse(fields.get('user'));
    if(!Number.isSafeInteger(id)||id<=0)return null;
-   return {key:await profileKey(botId,id),name:typeof first_name==='string'?first_name.slice(0,48):''};
+   return {key:await profileKey(botId,id),chatId:id,allowsWrite:allows_write_to_pm===true,name:typeof first_name==='string'?first_name.slice(0,48):''};
   }catch{return null}
  }
 }

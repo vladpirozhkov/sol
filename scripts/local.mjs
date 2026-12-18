@@ -14,19 +14,26 @@ const host='127.0.0.1',webPort=Number(process.argv.includes('--port')?process.ar
 const origin='http://'+host+':'+webPort,endpoint=apiPort===webPort?'/sol-api':'http://'+host+':'+apiPort+'/sol-api';
 mkdirSync('data',{recursive:true});
 const store=profiles('data/test.sqlite');
+// Standalone development never calls Telegram. Preferences are in memory only.
+const preferences=new Map();
+const reminder=async(user,timeZone,enabled)=>{
+ const value=enabled??preferences.get(user.key)??user.allowsWrite;
+ preferences.set(user.key,value);
+ return {enabled:value,timeZone}
+};
 const bot='1234567890';
 const verify=telegramVerifier(bot,pub);
 const dispatch=async(req,res)=>{
  try{
   const method=req.method,body=method==='POST'?req:undefined;
-  const handle=handler({origin:apiPort===webPort?'http://127.0.0.1:4173':origin,verify,sync:store.sync});
+  const handle=handler({origin:apiPort===webPort?'http://127.0.0.1:4173':origin,verify,reminder,sync:store.sync});
   const r=await handle(new Request(new URL(endpoint,origin),{method,body,headers:req.headers,duplex:'half'}));
   res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()))
  }catch{res.writeHead(500);res.end()}
 };
 if(apiPort!==webPort)createServer(dispatch).listen(apiPort,host);
 function launch(id){
- const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:id===101?'Тест А':'Тест Б'})};
+ const values={auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,allows_write_to_pm:true,first_name:id===101?'Тест А':'Тест Б'})};
  const input=bot+':WebAppData\n'+Object.entries(values).map(([k,v])=>k+'='+v).join('\n');
  const signature=sign(null,Buffer.from(input),privateKey).toString('base64url');
  return new URLSearchParams({...values,signature,hash:'0'.repeat(64)}).toString()

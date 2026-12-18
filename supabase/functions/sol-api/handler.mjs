@@ -13,7 +13,7 @@ async function parseBody(request){
  }
  return JSON.parse(txt+decoder.decode());
 }
-export function handler({verify,origin,sync}){
+export function handler({verify,origin,sync,reminder}){
  // Storage readiness only. Never look up a client-supplied key or return a profile.
  let probe,checkedAt=0;
  function ready(){
@@ -47,6 +47,18 @@ export function handler({verify,origin,sync}){
   if(!input||typeof input!=='object'||Array.isArray(input))return fail('bad_request',400);
   const user=await verify(input.initData);
   if(!user)return fail('telegram_login_required',401);
+  if(input.op==='reminder'&&reminder){
+   if(Object.keys(input).some(k=>!['op','initData','timeZone','enabled'].includes(k)))return fail('unexpected_key',400);
+   if(typeof input.timeZone!=='string'||input.timeZone.length>80||
+      !/^[a-zA-Z][a-zA-Z0-9_.+\/-]*$/.test(input.timeZone))return fail('invalid_time_zone',422);
+   if('enabled' in input&&typeof input.enabled!=='boolean')return fail('invalid_preference',422);
+   try{
+    const result=await reminder(user,input.timeZone,input.enabled??null);
+    if(result?.error==='invalid_time_zone')return fail('invalid_time_zone',422);
+    if(typeof result?.enabled!=='boolean'||typeof result.timeZone!=='string')throw Error();
+    return json({enabled:result.enabled,timeZone:result.timeZone})
+   }catch{return fail('temporarily_unavailable',503)}
+  }
   const write=input.op==='write';
   if(!write&&input.op!=='read')return fail('bad_operation',400);
   const allowed=write?['op','initData','rev','state']:['op','initData'];
@@ -59,15 +71,19 @@ export function handler({verify,origin,sync}){
   }catch{return fail('temporarily_unavailable',503)}
  }
 }
-export function supabaseStore(url,key,transport=fetch){
+export function supabaseRpc(url,key,transport=fetch){
  const headers={'content-type':'application/json',apikey:key};
  if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
- return async (id,rev,state)=>{
-  const response=await transport(url+'/rest/v1/rpc/sol_sync_v1',{
+ return async (name,args)=>{
+  const response=await transport(url+'/rest/v1/rpc/'+name,{
    method:'POST',headers,redirect:'error',signal:AbortSignal.timeout(9000),
-   body:JSON.stringify({p_key:id,p_expected:rev,p_state:state})
+   body:JSON.stringify(args)
   });
   if(!response.ok)throw Error('storage_unavailable');
   return response.json()
  }
+}
+export function supabaseStore(url,key,transport=fetch){
+ const rpc=supabaseRpc(url,key,transport);
+ return (id,rev,state)=>rpc('sol_sync_v1',{p_key:id,p_expected:rev,p_state:state})
 }

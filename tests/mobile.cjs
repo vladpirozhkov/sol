@@ -17,7 +17,7 @@ function boot(){
   const name=w+'×'+h+' '+mode;
   const iframe=document.createElement('iframe');iframe.width=w;iframe.height=h;iframe.title=name;
   const safe=mode==='safe'?{top:72,bottom:28,left:0,right:0}:{top:0,bottom:0,left:0,right:0};
-  const mock='Object.defineProperty(window,"localStorage",{value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}},configurable:true});window.Telegram={WebApp:{initData:'+JSON.stringify(mode==='guest'?'':'local-test')+',isVersionAtLeast:()=>true,ready(){},expand(){},disableVerticalSwipes(){this.swipes=false},BackButton:{onClick(){},hide(){},show(){}},safeAreaInset:'+JSON.stringify(safe)+',onEvent(){}}};window.fetch=async()=>Response.json({firstName:"Аня",account:"b".repeat(64),state:null,rev:0});';
+  const mock='Object.defineProperty(window,"localStorage",{value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}},configurable:true});window.Telegram={WebApp:{initData:'+JSON.stringify(mode==='guest'?'':'local-test')+',isVersionAtLeast:()=>true,ready(){},expand(){},disableVerticalSwipes(){this.swipes=false},BackButton:{onClick(){},hide(){},show(){}},safeAreaInset:'+JSON.stringify(safe)+',onEvent(){}}};window.fetch=async(_url,opts)=>Response.json(JSON.parse(opts.body).op==="reminder"?{enabled:true,timeZone:"Asia/Yekaterinburg"}:{firstName:"Аня",account:"b".repeat(64),state:null,rev:0});';
   const loaded=new Promise(resolve=>iframe.onload=resolve);
   iframe.srcdoc=template.replace('/**QA-SDK**/',()=>mock);grid.append(iframe);await loaded;
   const doc=iframe.contentDocument,win=iframe.contentWindow;
