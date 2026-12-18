@@ -1,3 +1,7 @@
+import {achievements, awardGroups} from './progress.mjs';
+import {validState} from './validate.mjs';
+import {botCommands} from './commands.mjs';
+
 // A distinct, deterministic secret lets the deployment and CLI agree without
 // putting the Bot API credential into a webhook URL or a request header.
 export async function webhookSecret(token,botId,override){
@@ -18,8 +22,25 @@ export const welcome=[
  '¿Empezamos? — Начнём?'
 ].join('\n\n');
 
+const help = ['Команды Sol', '', ...botCommands.map(({command,description}) =>
+ '/'+command+' — '+description)].join('\n');
+const awardCount = awardGroups.reduce((n,group)=>n+group.items.length,0);
+
+function progressText(command,row){
+ // A missing profile is distinct from a failed or incomplete read.
+ const empty=row?.rev===0 && row.state===null;
+ if(!empty && !(Number.isSafeInteger(row?.rev) && row.rev>0 && validState(row.state)))throw Error();
+ if(command==='/words'){
+  const words=empty?[]:row.state.lex;
+  const known=words.filter(w=>w.status===2).length;
+  return '📚 Изучено слов — '+known+'\nВсего в словаре — '+words.length+'\n\nУчитываются слова с отметкой «Знаю».'
+ }
+ const earned=empty?0:achievements(row.state).filter(a=>a.unlocked).length;
+ return '🏆 Получено достижений — '+earned+' из '+awardCount
+}
+
 // Telegram executes the sendMessage returned in the webhook response.
-export function webhook(origin,secret){
+export function webhook(origin,secret,readProfile){
  return async request=>{
   if(!secret||secret.length<32||!origin||request.method!=='POST'||
      request.headers.get('x-telegram-bot-api-secret-token')!==secret)return new Response(null,{status:403});
@@ -28,14 +49,19 @@ export function webhook(origin,secret){
   try{message=(await request.json()).message}catch{return new Response(null,{status:400})}
   if(!message||message.chat?.type!=='private'||!Number.isSafeInteger(message.chat.id)||message.chat.id<=0||
     message.from?.id!==message.chat.id||typeof message.text!=='string')return new Response(null,{status:204});
-  const command=message.text.trim().split(/[\s@]/)[0];
+  const command=message.text.trim().split(/[\s@]/)[0].toLowerCase();
   const texts={
    '/start':welcome,
-   '/help':'В «Курсе» выбери модуль. Переводи карточки и собирай фразы. Во вкладке «Словарь» можно добавить свои слова, а в «Прогрессе» — проверить синхронизацию.',
+   '/help':help,
    '/privacy':'Sol хранит прогресс, даты занятий и словарь под идентификатором, вычисленным из номера бота и Telegram ID. Копия остаётся на устройстве. Имя используется для приветствия. Для ежедневного напоминания Sol хранит номер личного чата и часовой пояс. Отключить его и удалить эти данные можно в «Прогресс → Настройки». Сброс занятий доступен в настройках прогресса. Свои слова можно удалить в словаре.'
   };
-  if(!Object.hasOwn(texts,command))return new Response(null,{status:204});
-  return Response.json({method:'sendMessage',chat_id:message.chat.id,text:texts[command],
+  let text;
+  if(command==='/words'||command==='/achievements'){
+   try{text=progressText(command,await readProfile(message.from.id))}
+   catch{text='Не удалось загрузить прогресс. Попробуй ещё раз чуть позже.'}
+  }else if(Object.hasOwn(texts,command))text=texts[command];
+  else return new Response(null,{status:204});
+  return Response.json({method:'sendMessage',chat_id:message.chat.id,text,
    reply_markup:{inline_keyboard:[[{text:command==='/start'?'¡Vamos!':'Открыть Sol',web_app:{url:origin.replace(/\/$/,'')+'/'}}]]}})
  }
 }

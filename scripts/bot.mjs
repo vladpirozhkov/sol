@@ -1,3 +1,4 @@
+import {setPrivateCommands} from '../supabase/functions/sol-api/commands.mjs';
 import { BOT_ID,WEB_ORIGIN } from '../supabase/functions/sol-api/config.mjs';
 import {webhookSecret} from '../supabase/functions/sol-api/webhook.mjs';
 import {readFileSync} from 'node:fs';
@@ -31,13 +32,18 @@ async function main(){
  }
  const me=await call('getMe');
  if(String(me.id)!==BOT_ID||me.username.toLowerCase()!==cfg.botName.toLowerCase())throw Error('Бот не совпадает с конфигурацией Sol.');
+ if(process.argv.includes('--commands-only')){
+  await setPrivateCommands(call);
+  console.log('Список команд @'+me.username+' обновлён.');
+  return
+ }
  const hook=cfg.endpoint+'/telegram';
  if(secret){
   if(!/^[A-Za-z0-9_-]{32,256}$/.test(secret))throw Error('Неверный формат SOL_WEBHOOK_SECRET.');
   const current=await call('getWebhookInfo');
   if(current.url&&current.url!==hook)throw Error('У бота уже подключён другой webhook. Ничего не изменено.');
   await call('setWebhook',{url:hook,secret_token:secret,allowed_updates:['message']});
-  if(!onlyHook)await call('setMyCommands',{commands:[{command:'start',description:'Открыть Sol'},{command:'help',description:'Как заниматься'},{command:'privacy',description:'О данных'}]});
+  if(!onlyHook)await setPrivateCommands(call);
   if((await call('getWebhookInfo')).url!==hook)throw Error('Проверь webhook в Telegram.');
  }
  if(onlyHook){console.log('Обработчик команд @'+me.username+' подключён.');return}
