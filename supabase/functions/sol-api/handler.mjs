@@ -1,3 +1,4 @@
+import {validUsage} from './usage.mjs';
 import {validState} from './validate.mjs';
 const LIMIT=1_850_000;
 async function parseBody(request){
@@ -13,7 +14,7 @@ async function parseBody(request){
  }
  return JSON.parse(txt+decoder.decode());
 }
-export function handler({verify,origin,sync,reminder}){
+export function handler({verify,origin,sync,reminder,usage}){
  // Storage readiness only. Never look up a client-supplied key or return a profile.
  let probe,checkedAt=0;
  function ready(){
@@ -47,6 +48,13 @@ export function handler({verify,origin,sync,reminder}){
   if(!input||typeof input!=='object'||Array.isArray(input))return fail('bad_request',400);
   const user=await verify(input.initData);
   if(!user)return fail('telegram_login_required',401);
+  if(input.op==='usage'&&usage){
+   if(!validUsage(input))return fail('invalid_usage',422);
+   try{
+    await usage(user.key,input.batch,input.counts);
+    return new Response(null,{status:204,headers})
+   }catch{return fail('temporarily_unavailable',503)}
+  }
   if(input.op==='reminder'&&reminder){
    if(Object.keys(input).some(k=>!['op','initData','timeZone','enabled'].includes(k)))return fail('unexpected_key',400);
    if(typeof input.timeZone!=='string'||input.timeZone.length>80||

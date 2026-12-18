@@ -4,12 +4,14 @@ let db=fresh(false),persisted=true,loaded=false;
 const reminders=inTelegram?solReminders({
  raw:launchRaw,endpoint:SOL_CONFIG.endpoint,telegram:tg,onChange:paintReminder
 }):null;
+const usage=inTelegram&&typeof solUsage==='function'?solUsage({raw:launchRaw,endpoint:SOL_CONFIG.endpoint}):null;
 const sync=solSync({
  raw:launchRaw,endpoint:SOL_CONFIG.endpoint,
  storage:{getItem:key=>localStorage.getItem(key),setItem:(key,v)=>localStorage.setItem(key,v)},
  onState:applyState,onStatus(status){
   syncStatus(status);
-  reminders?.onSync(status)
+  reminders?.onSync(status);
+  usage?.onSync(status,!!dailyWord)
  }
 });
 // A Telegram button can select a public course card, never a profile or a saved word.
@@ -360,7 +362,7 @@ function saveDaily(){
  record(db,dailyWord,0,'u'+dailyWord.u);
  save();
  if(!persisted){db=JSON.parse(previous);return notify('Не удалось сохранить слово в этом браузере.')}
- render(true);notify('Добавлено в словарь')
+ usage?.count('word_save');render(true);notify('Добавлено в словарь')
 }
 function detail(){
  const w=db.lex.find(t=>t.id===selectedWord);
@@ -407,10 +409,11 @@ function saveWord(form){
  }else record(db,{...data,manual:true},2,null);
  save();
  if(!persisted){db=JSON.parse(old);return fail('Не удалось сохранить слово в этом браузере.')}
- if(!editId){query='';dictFilter=0;dictPage=0}
+ if(!editId){usage?.count('add_word');query='';dictFilter=0;dictPage=0}
  go(editId?'detail':'dict');notify(editId?'Слово обновлено':'Добавлено в словарь')
 }
 function speak(s,ru=false){
+ usage?.count('audio');
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return notify('Озвучка недоступна в этом браузере');
  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(s);
  u.lang=ru?'ru-RU':'es-ES';u.rate=.85;
@@ -452,6 +455,7 @@ function flash(){
 let compactCards=false;
 function startDeck(list,kind,title,exit,opts={}){
  if(!list.length)return notify('Пока нет слов для этой тренировки');
+ if(kind==='set'&&opts.k>=0)usage?.count('lesson_start');
  deck={kind,title,exit,list,i:0,card:list[0],exampleIndex:0,short:compactCards,gain:0,back:false,answer:'',checked:null,known:0,...opts};go('flash')
 }
 function pools(){return [...loopPools(db),{name:'Из словаря',items:filtered()}]}
@@ -459,7 +463,7 @@ function startLoop(n){
  const pool=pools()[n];
  if(!pool?.items.length)return notify('Сначала добавь слова в словарь');
  const change=screen==='flash',session={kind:'loop',exit:change?deck.exit:screen,name:pool.name,pool:pool.items,source:n,turn:0,known:0,gain:0,exampleIndex:0,short:true,writing:change?deck.writing:false,back:false,bag:[],answer:'',checked:null};
- session.card=drawLoop(session);deck=session;go('flash')
+ usage?.count('loop_start');session.card=drawLoop(session);deck=session;go('flash')
 }
 function rate(n){
  if(!deck.back)return;
@@ -468,6 +472,7 @@ function rate(n){
  if(n===2)deck.known++;
  const gain=credit(db,'card:'+item.id,2);deck.gain+=gain;
  if(deck.kind==='loop'){
+  usage?.count('loop_card');
   deck.writtenRun=deck.firstTry===true?(deck.writtenRun||0)+1:0;
   rememberBests(db,deck.turn,deck.writtenRun);
   deck.firstTry=undefined
@@ -479,6 +484,7 @@ function rate(n){
  else{
   if(deck.kind==='one')return go(deck.exit);
   const courseMode=deck.kind==='set',k=deck.k;
+  if(courseMode&&k>=0)usage?.count('lesson_finish');
   const next=courseMode?nextLesson(db,unit,k):-1;
   const sameTopic=k>=0&&syllabus[unit].byKey.get(next)?.topic===topicIndex;
   const continueCourse=next>=0?['set:'+next,sameTopic?'Следующий урок':k===-1?'Продолжить курс':'Следующая колода']:
@@ -491,6 +497,7 @@ function rate(n){
  render();if(gain)notify('+'+gain+' XP')
 }
 function newPhrase(i=0){
+ usage?.count('phrase_start');
  task=phraseTask(unit,i);task.gain=i?(taskGain||0):0;go('sentence')
 }
 let taskGain=0;
@@ -511,6 +518,7 @@ function sentence(){
 function verify(){
  if(task.selected.length!==task.solution.length||task.correct)return;
  if(checkPhrase(task)){
+  usage?.count('phrase_finish');
   const key=unit+'-'+task.i;
   db.solved[key]=true;task.added=credit(db,'phrase:'+key,5);taskGain+=task.added;save()
  }
@@ -535,6 +543,7 @@ function test(){
 function selectTest(n){
  db.attempt.push(n);testChoice=null;testText='';
  if(db.attempt.length===20){
+  usage?.count('placement_finish');
   db.marks=db.attempt;db.attempt=[];db.demo=false;
   basics.forEach((w,j)=>{
    const known=dictionaryEntry(db,w.es);
@@ -590,13 +599,17 @@ function render(keep=false){
  backButton()
 }
 function go(to){
+ if(to==='test')usage?.count('placement_start');
  if(dialog.open)dialog.close();
  $('#notice').classList.remove('visible');screen=to;render()
 }
 function act(action){
+ usage?.activity();
  const [a,p]=action.split(':'),n=Number(p);
  rollover(db);
  if(nav.some(t=>t[0]===a)){
+  if(a==='book'&&screen!==a)usage?.count('course');
+  if(a==='dict'&&screen!==a)usage?.count('dictionary');
   cardsFilter=-1;dictFilter=0;dictPage=0;query='';go(a);return
  }
  switch(a){
@@ -604,7 +617,7 @@ function act(action){
  case 'settings':settings();break;
  case 'reminder':reminders?.toggle();break;
  case 'reminderRetry':reminders?.refresh('retry');break;
- case 'awards':chartScroll=$('.view').scrollTop;go('awards');break;
+ case 'awards':usage?.count('awards');chartScroll=$('.view').scrollTop;go('awards');break;
  case 'awardgroup':awardGroup=n;render(true);break;
  case 'award':showAward(p);break;
  case 'chartback':go('chart');$('.view').scrollTop=chartScroll;break;
@@ -647,6 +660,7 @@ function act(action){
  case 'example':{
   const count=visibleExamples().length;
   if(count>1){
+   usage?.count('examples');
    deck.exampleIndex=(deck.exampleIndex+n+count)%count;render(true);
    $('[data-do="example:'+p+'"]')?.focus?.({preventScroll:true})
   }
@@ -708,20 +722,21 @@ function act(action){
  case 'pick':if(!task.correct&&!task.selected.includes(n)&&task.selected.length<task.solution.length){task.selected.push(n);task.wrong=false;render(true)}break;
  case 'drop':if(!task.correct){task.selected.splice(n,1);task.wrong=false;render(true)}break;
  case 'clear':task.selected=[];task.wrong=false;render(true);break;
- case 'hint':helpPhrase(task);render(true);break;
+ case 'hint':usage?.count('hint');helpPhrase(task);render(true);break;
  case 'listenphrase':speak(task.correct);break;
  case 'verify':verify();break;
  case 'nextphrase':if(task.correct){
   if(task.i<5)newPhrase(task.i+1);
   else finish('Все фразы собраны!','Готово 6 предложений из модуля «'+course[unit].title+'».',taskGain,['quiz','Проверь себя'],['unitpage','К модулю'])
  }break;
- case 'quiz':quiz={i:0,sel:null,score:0,gain:0,added:0};go('quiz');break;
+ case 'quiz':usage?.count('quiz_start');quiz={i:0,sel:null,score:0,gain:0,added:0};go('quiz');break;
  case 'answer':
   if(quiz.sel!==null)break;
   quiz.sel=n;quiz.added=0;
   if(n===course[unit].quiz[quiz.i].correct){quiz.score++;quiz.added=credit(db,'q:'+unit+'-'+quiz.i,5);quiz.gain+=quiz.added;save()}render();break;
  case 'next':
   if(++quiz.i<3){quiz.sel=null;render();break}
+  usage?.count('quiz_finish');
   db.quiz[unit]=Math.max(db.quiz[unit]||0,quiz.score);save();
   finish(quiz.score<2?'Ещё раз?':complete(db,unit)?'Модуль пройден!':'Тест пройден!', 'Верных ответов — '+quiz.score+' из 3. '+(quiz.score<2?'Нужно хотя бы два.':complete(db,unit)?'¡Muy bien!':'Осталось закончить тренировки модуля.'),quiz.gain,quiz.score<2?['quiz','Попробовать снова']:complete(db,unit)?['book','К курсу']:['unitpage','К тренировкам'],quiz.score<2?['unitpage','К модулю']:['home','На главную']);break
  }
@@ -795,13 +810,18 @@ function applyState(next){
  if(!['sentence','flash','quiz','summary'].includes(screen))render(true)
 }
 window.addEventListener('storage',event=>sync.receiveEvent(event));
-window.addEventListener('pagehide',()=>sync.flush());
+function flushSol(){sync.flush();usage?.flush(true)}
+window.addEventListener('pagehide',flushSol);
 function resumeSol(){sync.resume();reminders?.refresh()}
 window.addEventListener('online',resumeSol);
-window.addEventListener('focus',resumeSol);
-if(reminders&&uiVersion('8.0'))tgRun(()=>tg.onEvent('activated',()=>reminders.refresh()));
+window.addEventListener('focus',()=>{resumeSol();usage?.activity()});
+if(reminders&&uiVersion('8.0')){
+ tgRun(()=>tg.onEvent('activated',()=>{reminders.refresh();usage?.activity()}));
+ tgRun(()=>tg.onEvent('deactivated',()=>usage?.flush(true)))
+}
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){sync.flush();return}
+ if(document.hidden){flushSol();return}
+ usage?.activity();
  if(loaded&&db.last!==today()){rollover(db);if(screen==='home'||screen==='chart')render()}
  resumeSol()
 });

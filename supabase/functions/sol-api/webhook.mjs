@@ -1,6 +1,7 @@
 import {achievements, awardGroups} from './progress.mjs';
 import {validState} from './validate.mjs';
 import {botCommands} from './commands.mjs';
+import {formatStats} from './stats.mjs';
 import {dailyPayload} from './telegram-send.mjs';
 import {dailyCard} from './daily-word.mjs';
 
@@ -32,6 +33,7 @@ const testHelp = [
  '/test_reminder — Напоминание о занятии в 19:00',
  'Проверка не влияет на расписание.'
 ].join('\n');
+const statsHelp='/stats — Использование Sol за 30 дней\n/stats 1d — Сегодня\n/stats 7d — За неделю';
 const awardCount = awardGroups.reduce((n,group)=>n+group.items.length,0);
 
 function progressText(command,row){
@@ -48,7 +50,7 @@ function progressText(command,row){
 }
 
 // Telegram executes the sendMessage returned in the webhook response.
-export function webhook(origin,secret,readProfile,preview,bindPreview){
+export function webhook(origin,secret,readProfile,preview,bindPreview,stats){
  return async request=>{
   if(!secret||secret.length<32||!origin||request.method!=='POST'||
      request.headers.get('x-telegram-bot-api-secret-token')!==secret)return new Response(null,{status:403});
@@ -60,7 +62,25 @@ export function webhook(origin,secret,readProfile,preview,bindPreview){
   const command=message.text.trim().split(/[\s@]/)[0].toLowerCase();
   // The trusted Telegram sender is the only possible recipient. No target,
   // word, date or URL can be supplied through the command or quoted message.
-  const direct=!message.from.is_bot&&!message.forward_origin&&!message.forward_date&&!message.via_bot;
+  const direct=!message.from.is_bot&&!message.forward_origin&&!message.forward_date&&!message.via_bot&&
+    !message.sender_chat&&!message.business_connection_id&&!message.is_automatic_forward;
+  if(command==='/stats'){
+   // No report through the Mini App, public command list, groups or forwarded commands.
+   const args=/^\/stats(?:@Sol_bot_app)?(?: +(1|7|30)d)?(?: +([1-9][0-9]{0,5}))?$/i.exec(message.text.trim());
+   if(!direct||!args||!preview||!stats)return new Response(null,{status:204});
+   const id=message.from.id;
+   let access;
+   try{access=await preview(id,false)}catch{return new Response(null,{status:204})}
+   if(access?.authorized!==true)return new Response(null,{status:204});
+   const days=Number(args[1]||30),page=Number(args[2]||1);
+   const answer=text=>Response.json({method:'sendMessage',chat_id:id,protect_content:true,text});
+   try{
+    const report=await stats(id,days,page);
+    if(!report)return new Response(null,{status:204});
+    if(report.days!==days||report.page!==page)throw Error('report_mismatch');
+    return answer(formatStats(report))
+   }catch{return answer('Не удалось получить статистику. Попробуй ещё раз позже.')}
+  }
   const invite=/^\/start(?:@Sol_bot_app)? preview_([a-f0-9]{48})$/.exec(message.text.trim());
   if(invite){
    if(!direct||!bindPreview)return new Response(null,{status:204});
@@ -102,8 +122,13 @@ export function webhook(origin,secret,readProfile,preview,bindPreview){
   }
   const texts={
    '/start':welcome,
-   '/help':privateHelp?help+'\n\n'+testHelp:help,
-   '/privacy':'Sol хранит прогресс, даты занятий и словарь под идентификатором, вычисленным из номера бота и Telegram ID. Копия остаётся на устройстве. Имя используется для приветствия. Для ежедневного напоминания Sol хранит номер личного чата и часовой пояс. Отключить его и удалить эти данные можно в «Прогресс → Настройки». Сброс занятий доступен в настройках прогресса. Свои слова можно удалить в словаре.'
+   '/help':privateHelp?[help,testHelp,stats&&statsHelp].filter(Boolean).join('\n\n'):help,
+   '/privacy':[
+    'Sol хранит прогресс и словарь под ключом профиля. Копия остаётся на устройстве. Имя используется для приветствия.',
+    'Для «Слова дня» в 10:00 и напоминания в 19:00 Sol хранит номер личного чата и часовой пояс. В «Прогресс → Настройки» можно отключить вечернее напоминание. Чтобы прекратить все сообщения, заблокируй бота в Telegram.',
+    'Чтобы улучшать Sol, мы считаем запуски и действия в разделах приложения. Владелец видит число действий за выбранный период по постоянному случайному коду. Эти счётчики хранятся до 90 дней. В отчёт не попадают имена, Telegram ID, личные слова, ответы и время посещений.',
+    'Сброс занятий доступен в настройках прогресса. Свои слова можно удалить в словаре.'
+   ].join('\n\n')
   };
   let text;
   if(command==='/words'||command==='/achievements'){

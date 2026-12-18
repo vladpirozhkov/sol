@@ -2,6 +2,7 @@ import { webhook, webhookSecret } from "./webhook.mjs";
 import { profileKey, telegramVerifier } from "./auth.mjs";
 import { reminderPreferences, reminderWorker, wordWorker } from "./reminder-job.mjs";
 import { handler, supabaseRpc, supabaseStore } from "./handler.mjs";
+import { usageRecorder } from "./usage.mjs";
 import { BOT_ID, WEB_ORIGIN } from "./config.mjs";
 
 const admin = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default ||
@@ -14,14 +15,15 @@ const token = Deno.env.get("TELEGRAM_BOT_TOKEN")?.trim();
 const reminders = reminderWorker({rpc, token, botId: bot, origin});
 const words = wordWorker({rpc, token, botId: bot, origin});
 const sync = supabaseStore(url, admin);
+const secret = await webhookSecret(token, bot, Deno.env.get("SOL_WEBHOOK_SECRET"));
 const handle = handler({
+  usage: usageRecorder(rpc, Deno.env.get("SOL_USAGE_SECRET") || secret),
   reminder: reminderPreferences(rpc),
   origin,
   verify: bot && admin && url ? telegramVerifier(bot) : null,
   sync
 });
 
-const secret = await webhookSecret(token, bot, Deno.env.get("SOL_WEBHOOK_SECRET"));
 const botReply = webhook(origin, secret,
   async (userId: number) => sync(await profileKey(bot, userId), null, null),
   async (userId: number, needWord: boolean) => rpc("sol_preview_v1", {
@@ -29,6 +31,9 @@ const botReply = webhook(origin, secret,
   }),
   async (userId: number, digest: string) => rpc("sol_bind_preview_v1", {
     p_key: await profileKey(bot, userId), p_digest: digest
+  }),
+  async (userId: number, days: number, page: number) => rpc("sol_stats_v1", {
+    p_key: await profileKey(bot, userId), p_days: days, p_page: page
   })
 );
 Deno.serve((request: Request) => {
