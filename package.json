@@ -1,0 +1,15 @@
+{
+  "name": "sol-es",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/local.mjs",
+    "setup": "node scripts/configure.mjs",
+    "bot": "node scripts/bot.mjs"
+  }
+}

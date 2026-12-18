@@ -1,0 +1,87 @@
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+const require=createRequire(import.meta.url), __dirname=fileURLToPath(new URL('.',import.meta.url));
+const fs =require("fs"),assert=require("assert/strict")
+const path=require("node:path").join(__dirname,"../web/")
+const source=['config','vocab','modules','sets','phrases','ui','study','merge','sync','launch','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
+const recordMap=new Map()
+const dom={}
+const doc={getElementById(name){return this.querySelector('#'+name)},addEventListener(){},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){}},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}
+const args={assert,window:{scrollTo(){},addEventListener(){}},location:{hash:''},document:doc,localStorage:{getItem(k){return recordMap.get(k)||null},setItem(k,v){recordMap.set(k,v)}},FormData:class {constructor(data){return Object.entries(data)}},clearTimeout(){},setTimeout(){},console}
+const tests=`
+assert.equal(db.lex.length,0);assert(!db.demo);assert.equal(db.xp,0)
+const old=initStudy({quiz:{1:3},marks:fresh().marks,earned:{"w:m1-2":2},xp:33,history:{[today()]:33}})
+assert.equal(passed(old),1)
+assert.equal(old.xp,33)
+assert(old.seen['m1-2'])
+
+const reload=()=>db=initStudy(JSON.parse(localStorage.getItem('sol.guest.v1')).state)
+act('dict');act('new');saveWord({es:' la bóveda ',ru:'свод',ex:'La bóveda',tr:'Свод'});assert.equal(db.lex.length,1);reload()
+const uId=dictionaryEntry(db,'la bóveda').id
+act('new');saveWord({es:'La Bóveda!',ru:'потолок',ex:'',tr:''}); assert.equal(db.lex.length,1)
+act('detail:'+uId);act('edit'); saveWord({es:'la bóveda',ru:'свод, хранилище',ex:'',tr:''});reload()
+act('dict');query='boveda';assert.equal(filtered().length,1);query=''
+act('dictfilter:2');act('loop:4');for(let i=0;i<10;i++){const old=deck.card.reverse;act('flip');act('rate:2');assert.equal(deck.card.reverse,!old)}
+act('stop');act('quit');act('home');act('init:fresh')
+assert.equal(db.lex.length,1)
+for(const w of basics){act('select:'+w.correct);act('confirm')}
+reload()
+assert.equal(db.lex.length,21)
+assert.equal(screen,'summary')
+console.log('legacy, custom words, singleton endless, test ok')
+let variants=0
+for(let u=0;u<10;u++){
+ act('book');act('unit:'+u)
+ let words=new Set()
+ for(let k=0;k<4;k++){
+  act('set:'+k);assert.equal(deck.list.length,5)
+  for(let i=0;i<5;i++){
+   let w=deck.card.w;assert.ok(w.ex&&w.tr&&w.es&&w.ru);assert.ok(!w.forms||w.forms.length===6)
+   assert(checkTranslation(w.es,w,true));assert(checkTranslation(w.ru,w,false))
+   words.add(clean(w.es));act('flip');act('rate:2');assert(dictionaryEntry(db,w.es))
+  }
+  assert.equal(packCount(db,u,k),5);assert.equal(screen,'summary');reload();act('unitpage')
+ }
+ assert.equal(words.size,20)
+ const before=db.xp
+ act('set:4');assert.equal(deck.list.length,10);assert.equal(unique(deck.list.map(c=>c.w)).length,10)
+ for(let j=0;j<10;j++){act('flip');act('rate:2')}
+ assert.equal(db.xp,before)
+ act('unitpage');act('phrases:'+u)
+ for(let i=0;i<6;i++){
+  let t=task
+  for(const v of t.variants){
+   variants++
+   let q=phraseTask(u,i)
+   for(const p of wordsOf(v)){
+    let j=q.bank.findIndex((k,n)=>k===p&&!q.selected.includes(n))
+    assert(j>=0);q.selected.push(j)
+   }
+   assert(checkPhrase(q))
+  }
+  for(let j=0;j<t.solution.length;j++)act('hint')
+  act('verify');assert(task.correct)
+  act('nextphrase')
+ }
+ assert.equal(screen,'summary');act('quiz')
+ for(let i=0;i<3;i++){act('answer:'+course[u].quiz[i].correct);act('next')}
+ reload();assert(complete(db,u));assert.equal(passed(db),u+1)
+}
+console.log('all lessons passed',passed(db),db.lex.length,Object.keys(db.solved).length,Object.keys(db.seen).length,variants,db.xp)
+for(const p of loopPools(db)){
+ let s={turn:0,bag:[],pool:p.items}
+ let seen=new Set(),prev=null,dir
+ for(let j=0;j<p.items.length*10;j++){
+  let {w,reverse}=drawLoop(s)
+  if(p.items.length>1)assert.notEqual(prev,clean(w.es))
+  prev=clean(w.es)
+  if(j%2)assert.notEqual(reverse,dir);dir=reverse
+  seen.add(prev)
+  if((j+1)%p.items.length===0){assert.equal(seen.size,p.items.length);seen.clear()}
+ }
+}
+act('dict');act('detail:'+dictionaryEntry(db,'la bóveda').id);act('remove');act('del');reload();assert(!dictionaryEntry(db,'la bóveda'))
+console.log('all pools and delete ok')
+const cases=Object.keys(db.lex);console.log('storage bytes',JSON.stringify(db).length)
+`
+require('node:test')('Full guest course with manual words, reset, quiz, 200 cards and sentence variants',()=>new Function(...Object.keys(args),source+'\n'+tests)(...Object.values(args)))

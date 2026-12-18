@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: sol-es
+    runtime: static
+    buildCommand: node scripts/build.mjs
+    staticPublishPath: ./dist
+    envVars:
+      - key: SOL_API_URL
+        sync: false
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

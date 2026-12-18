@@ -1,0 +1,3 @@
+[functions.sol-api]
+# sol-api authenticates Telegram signed initData on every private operation.
+verify_jwt = false
