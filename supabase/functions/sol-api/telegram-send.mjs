@@ -21,6 +21,20 @@ function appUrl(origin) {
   return null;
 }
 
+// The scheduled sender and private Telegram previews share the entire payload.
+// The destination always belongs to the configured site.
+export function dailyPayload(chatId, origin, word) {
+  const chat = privateId(chatId), url = appUrl(origin);
+  if (!chat || !url) return null;
+  if (word && (!/^m[0-9]-[0-9]{1,3}$/.test(word.id) || !word.text || word.text.length > 4096)) return null;
+  const destination = word ? url + '?word=' + word.id : url;
+  return {
+    chat_id: chat, text: word ? word.text : reminder,
+    ...(word ? {parse_mode: 'HTML'} : {}),
+    reply_markup: {inline_keyboard: [[{text: '¡Vamos!', web_app: {url: destination}}]]}
+  };
+}
+
 export function createTelegramSender({token, botId, origin, transport = fetch}) {
   const secret = typeof token === 'string' ? token.trim() : '';
   const bot = privateId(botId), url = appUrl(origin);
@@ -59,17 +73,10 @@ export function createTelegramSender({token, botId, origin, transport = fetch}) 
   }
 
   async function send(chatId, word) {
-    const chat = privateId(chatId);
-    if (!verified || !chat) return {status: 'rejected'};
-    if (word && (!/^m[0-9]-[0-9]{1,3}$/.test(word.id) || !word.text || word.text.length > 4096)) {
-      return {status: 'rejected'};
-    }
-    const destination = word ? url + '?word=' + word.id : url;
-    const {result, code, description, delay} = await call('sendMessage', {
-      chat_id: chat, text: word ? word.text : reminder,
-      ...(word ? {parse_mode: 'HTML'} : {}),
-      reply_markup: {inline_keyboard: [[{text: '¡Vamos!', web_app: {url: destination}}]]}
-    });
+    const payload = verified && dailyPayload(chatId, url, word);
+    if (!payload) return {status: 'rejected'};
+    const chat = payload.chat_id;
+    const {result, code, description, delay} = await call('sendMessage', payload);
     if (Number.isSafeInteger(result?.message_id) && result.message_id > 0 &&
         (!result.chat || result.chat.id === chat)) return {status: 'sent'};
     if (code === 403 || (code === 400 && /chat not found/i.test(description || ''))) {

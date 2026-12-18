@@ -45,3 +45,8 @@ export function formatWord(w){
   '¿Seguimos? Продолжим изучать испанский в Sol!'
  ].join('\n\n')
 }
+
+export function dailyCard(row){
+ const card=chooseWord(row);
+ return {id:card.id,text:formatWord(card)}
+}

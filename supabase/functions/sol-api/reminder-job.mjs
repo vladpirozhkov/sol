@@ -1,4 +1,4 @@
-import {chooseWord,formatWord} from './daily-word.mjs';
+import {dailyCard} from './daily-word.mjs';
 import {createTelegramSender} from './telegram-send.mjs';
 
 export function reminderPreferences(rpc){
@@ -36,8 +36,8 @@ function worker({rpc,token,botId,origin,transport=fetch,sleep=pause,now=Date.now
     const batch=await queue('claim',{});
     if(!batch.length)break;
     const results=await Promise.all(batch.map(async row=>{
-     const card=channel==='word'?chooseWord(row):null;
-     const outcome=await sender.send(row.chatId,card?{id:card.id,text:formatWord(card)}:null);
+     const card=channel==='word'?dailyCard(row):null;
+     const outcome=await sender.send(row.chatId,card);
      return {attempt:row.attempt,status:outcome.status,delay:outcome.retryAfter??null,
       ...(card?{cardId:card.id}:{})}
     }));

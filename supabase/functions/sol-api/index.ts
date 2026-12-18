@@ -22,8 +22,15 @@ const handle = handler({
 });
 
 const secret = await webhookSecret(token, bot, Deno.env.get("SOL_WEBHOOK_SECRET"));
-const botReply = webhook(origin, secret, async (userId: number) =>
-  sync(await profileKey(bot, userId), null, null));
+const botReply = webhook(origin, secret,
+  async (userId: number) => sync(await profileKey(bot, userId), null, null),
+  async (userId: number, needWord: boolean) => rpc("sol_preview_v1", {
+    p_key: await profileKey(bot, userId), p_word: needWord
+  }),
+  async (userId: number, digest: string) => rpc("sol_bind_preview_v1", {
+    p_key: await profileKey(bot, userId), p_digest: digest
+  })
+);
 Deno.serve((request: Request) => {
   const path = new URL(request.url).pathname;
   if (path.endsWith("/reminder-job")) return reminders(request);
