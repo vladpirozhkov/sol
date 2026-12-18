@@ -2,7 +2,7 @@
 const launchHash=new URLSearchParams(location.hash.slice(1));
 const tg=window.Telegram?.WebApp;
 const launchRaw=tg?.initData||launchHash.get('tgWebAppData')||'';
-const botURL=SOL_CONFIG.botName?'https://t.me/'+SOL_CONFIG.botName:'';
+const botURL=SOL_CONFIG.botName?'https://t.me/'+SOL_CONFIG.botName+'?startapp':'';
 const uiVersion=ver=>tg&&typeof tg.isVersionAtLeast==='function'&&tg.isVersionAtLeast(ver);
 const tgRun=fn=>{try{return fn()}catch{}};
 const inTelegram=!!launchRaw;

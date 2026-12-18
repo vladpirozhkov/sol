@@ -1,5 +1,9 @@
 # Sol · испанский A1
 
+[Открыть в Telegram](https://t.me/Sol_bot_app_Bot?startapp) · [Гостевая версия](https://sol-es.onrender.com/) · [Проверить связь с базой](https://ysknwyqhnbvfsrzqryry.supabase.co/functions/v1/sol-api/ready)
+
+Для Main Mini App и кнопки меню в BotFather используй адрес `https://sol-es.onrender.com/`. Профиль синхронизируется только при запуске из Telegram. При штатном подключении проверка базы возвращает `{"storage":"ok"}` без данных учеников.
+
 Telegram Mini App для @Sol_bot_app_Bot (бот 9156294085). В приложении есть входной тест, 10 модулей, 40 основных колод, смешанные тренировки, 60 предложений, тесты, личный словарь, повторение в обе стороны, опыт и серии дней.
 
 ## Как устроено приложение
