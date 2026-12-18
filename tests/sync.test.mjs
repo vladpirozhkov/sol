@@ -62,3 +62,33 @@ test('Backend validation failure is visible and remains queued',async()=>{
  profiles.clear();const a=device('a');await a.open();const bad=fresh(false);bad.demo=true;a.s.save(bad);await a.s.flush();
  assert.equal(a.status,'invalid');assert(a.s.dirty);assert.equal(profiles.size,0)
 });
+test('A new device waits for the real snapshot, a returning device can start immediately',async()=>{
+ const store=storage(),key='b'.repeat(64),state=fresh(false);
+ state.resetId=crypto.randomUUID();add(state,'ayer');
+ for(const cached of [false,true]){
+  const waiting=Promise.withResolvers(),states=[];
+  const client=solSync({raw:'ok',endpoint:'https://test',storage:store,
+   onState:current=>states.push(current),onStatus(){},fetcher:()=>waiting.promise});
+  const opening=client.open(async()=>({key,name:'Ана'}));
+  await new Promise(setImmediate);
+  assert.deepEqual(states,cached?[state]:[]);
+  waiting.resolve(Response.json({rev:7,state,account:key,firstName:'Ана'}));
+  await opening;
+  assert.deepEqual(states,[state]);assert.equal(client.status,'synced');
+ }
+});
+test('Readiness checks storage without returning private fields or allowing arbitrary reads',async()=>{
+ let count=0;
+ const api=handler({origin:'https://sol.test',verify:async()=>null,sync:async(key,rev,state)=>{
+  assert.equal(key,'0'.repeat(64));assert.equal(rev,null);assert.equal(state,null);
+  count++;return {rev:0,state:null}
+ }});
+ for(let i=0;i<2;i++){
+  const result=await api(new Request('https://api.test/ready?key=other'));
+  assert.deepEqual(await result.json(),{storage:'ok'});
+ }
+ assert.equal(count,1);
+ const broken=handler({origin:'https://sol.test',verify:async()=>null,sync:async()=>{throw Error('private')}});
+ const down=await broken(new Request('https://api.test/ready'));
+ assert.equal(down.status,503);assert.deepEqual(await down.json(),{error:'temporarily_unavailable'});
+});

@@ -7,8 +7,8 @@ function solSync({raw,endpoint,onState,onStatus,storage,fetcher=fetch}){
  let user='',firstName='',slot=null,cacheKey='',timer,running=false,reload=false;
  let retries=0,hasStorage=true,stopped=false,mode='starting',lastRead=0;
  const announce=value=>{mode=value;onStatus(value)};
- function read(){
-  try{return JSON.parse(storage.getItem(cacheKey))}catch{return null}
+ function read(key=cacheKey){
+  try{return JSON.parse(storage.getItem(key))}catch{return null}
  }
  function persist(){
   try{storage.setItem(cacheKey,JSON.stringify(slot));hasStorage=true}
@@ -25,11 +25,13 @@ function solSync({raw,endpoint,onState,onStatus,storage,fetcher=fetch}){
   onState(clone(slot.state));
   if(slot.dirty&&raw)queue(100);else announce(raw?'synced':'guest')
  }
- function start(account,name){
+ function start(account,name,onlyCached=false){
   if(user){if(user!==account)throw Error('identity');return}
-  user=account;firstName=name;cacheKey=raw?'sol.tg.v1.'+user:'sol.guest.v1';
-  const v=read();
+  const key=raw?'sol.tg.v1.'+account:'sol.guest.v1';
+  const v=read(key);
   const previous=v?.state?.schema===2&&v.state.demo===false&&Number.isSafeInteger(v.rev)&&v.rev>=0;
+  if(onlyCached&&!previous)return;
+  user=account;firstName=name;cacheKey=key;
   slot=previous?v:{rev:0,state:fresh(false),base:null,dirty:false};
   if(previous||!raw)onState(clone(slot.state))
  }
@@ -119,10 +121,7 @@ function solSync({raw,endpoint,onState,onStatus,storage,fetcher=fetch}){
   if(verify){
    try{
     const identity=await verify(raw);
-    if(identity&&!user&&!stopped){
-     start(identity.key,identity.name);
-     if(!read()?.state)onState(clone(slot.state))
-    }
+    if(identity&&!user&&!stopped)start(identity.key,identity.name,true);
    }catch{/* Older WebViews rely on server verification. */}
   }
   return task

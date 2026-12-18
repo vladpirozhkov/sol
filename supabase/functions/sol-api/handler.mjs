@@ -14,6 +14,16 @@ async function parseBody(request){
  return JSON.parse(txt+decoder.decode());
 }
 export function handler({verify,origin,sync}){
+ // Storage readiness only. Never look up a client-supplied key or return a profile.
+ let probe,checkedAt=0;
+ function ready(){
+  if(!probe||Date.now()-checkedAt>30000){
+   checkedAt=Date.now();
+   probe=Promise.resolve().then(()=>sync('0'.repeat(64),null,null))
+    .then(row=>Number.isSafeInteger(row?.rev)).catch(()=>false);
+  }
+  return probe
+ }
  return async request=>{
   const headers=new Headers({'Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'});
   const json=(body,status=200)=>Response.json(body,{status,headers});
@@ -26,6 +36,9 @@ export function handler({verify,origin,sync}){
   headers.set('Access-Control-Max-Age','3600');
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(!verify||!origin)return fail('configuration_required',503);
+  if(request.method==='GET'&&new URL(request.url).pathname.endsWith('/ready')){
+   return await ready()?json({storage:'ok'}):fail('temporarily_unavailable',503)
+  }
   if(request.method==='GET')return json({service:'sol-api',version:1});
   if(request.method!=='POST')return fail('method',405);
   if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return fail('json_required',415);
