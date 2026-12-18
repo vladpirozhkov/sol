@@ -7,7 +7,7 @@ let shell=text('index.html').replace(/<link rel="preload"[^>]+>/g,'').replace(/<
 const css=text('style.css').replace(/url\(([^)]+\.(woff|webp))\)/g,(_,file,t)=>'url(data:'+(t==='woff'?'font/woff':'image/webp')+';base64,'+base64(file)+')');
 shell=shell.replace(/<link rel="stylesheet"[^>]+>/,'<style>'+css+'</style>');
 const scripts=[];
-shell=shell.replace(/<script [^>]*src="([^"?]+)[^"]*"[^>]*><\/script>/g,(_,s)=>{if(!s.startsWith('https:'))scripts.push(s==='config.js'?"const SOL_CONFIG={botId:'',botName:'Sol_bot_app_Bot',endpoint:'mock'};":text(s));return ''});
+shell=shell.replace(/<script [^>]*src="([^"?]+)[^"]*"[^>]*><\/script>/g,(_,s)=>{if(!s.startsWith('https:'))scripts.push(s==='config.js'?"const SOL_CONFIG={botId:'',botName:'Sol_bot_app',endpoint:'mock'};":text(s));return ''});
 const end='</'+'script>';
 const src=shell.replace('</body>',()=>'<script>/**QA-SDK**/'+end+scripts.map(code=>'<script>'+code+end).join('\n')+'</body>');
 function boot(){

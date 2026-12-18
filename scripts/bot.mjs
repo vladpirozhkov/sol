@@ -1,4 +1,5 @@
 import { BOT_ID,WEB_ORIGIN } from '../supabase/functions/sol-api/config.mjs';
+import {webhookSecret} from '../supabase/functions/sol-api/webhook.mjs';
 import {readFileSync} from 'node:fs';
 import {createInterface} from 'node:readline/promises';
 import {Writable} from 'node:stream';
@@ -14,9 +15,11 @@ async function secretInput(hint){
 async function main(){
  if(!BOT_ID||!WEB_ORIGIN)throw Error('Сначала выполни npm run setup.');
  const cfg=JSON.parse(readFileSync(new URL('../web/config.js',import.meta.url),'utf8').match(/freeze\((.+)\);/)[1]);
- const secret=process.env.SOL_WEBHOOK_SECRET||'';
+ const onlyHook=process.argv.includes('--webhook-only');
  const token=process.env.TELEGRAM_BOT_TOKEN||await secretInput('Токен @BotFather, ввод скрыт');
  if(!token.startsWith(BOT_ID+':')||!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token))throw Error('Проверь номер и токен бота Sol.');
+ const secret=onlyHook?await webhookSecret(token,BOT_ID,process.env.SOL_WEBHOOK_SECRET):process.env.SOL_WEBHOOK_SECRET||'';
+ if(onlyHook&&!secret)throw Error('Проверь SOL_WEBHOOK_SECRET.');
  async function call(method,payload={}){
   let result;
   try{
@@ -34,9 +37,10 @@ async function main(){
   const current=await call('getWebhookInfo');
   if(current.url&&current.url!==hook)throw Error('У бота уже подключён другой webhook. Ничего не изменено.');
   await call('setWebhook',{url:hook,secret_token:secret,allowed_updates:['message']});
-  await call('setMyCommands',{commands:[{command:'start',description:'Открыть Sol'},{command:'help',description:'Как заниматься'},{command:'privacy',description:'О данных'}]});
+  if(!onlyHook)await call('setMyCommands',{commands:[{command:'start',description:'Открыть Sol'},{command:'help',description:'Как заниматься'},{command:'privacy',description:'О данных'}]});
   if((await call('getWebhookInfo')).url!==hook)throw Error('Проверь webhook в Telegram.');
  }
+ if(onlyHook){console.log('Обработчик команд @'+me.username+' подключён.');return}
  const target=WEB_ORIGIN+'/';
  await call('setChatMenuButton',{menu_button:{type:'web_app',text:'Открыть Sol',web_app:{url:target}}});
  if((await call('getChatMenuButton')).web_app?.url!==target)throw Error('Telegram не подтвердил адрес меню.');

@@ -6,7 +6,7 @@ const [botId,handle,webOrigin,api]=process.argv.slice(2);
 const botName=(handle||'').replace(/^@/,'');
 const endpoint=(api||'').replace(/\/$/,'');
 const origin=(webOrigin||'').replace(/\/$/,'');
-if(!/^[1-9][0-9]{4,15}$/.test(botId)||!/^([a-z0-9_]{2,29})bot$/i.test(botName)||
+if(!/^[1-9][0-9]{4,15}$/.test(botId)||!/^[a-z][a-z0-9_]{2,31}$/i.test(botName)||
  !/^https:\/\/[a-z0-9.-]+$/.test(origin)||!/^https:\/\/[a-z0-9.-]+(?:\/[A-Za-z0-9._-]+)*$/.test(endpoint)){
  console.error('Формат команды — npm run setup -- 1234567890 @my_sol_bot https://frontend.example https://project.supabase.co/functions/v1/sol-api');
  process.exit(1)
