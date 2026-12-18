@@ -86,29 +86,73 @@ function home(){
 }
 function book(){
  return main(heading('Курс',tag('A1','leveltag'))+
- plate(line('<div><h2>Aula Internacional Plus 1</h2><p>10 модулей · 40 колод · 60 фраз</p></div>','<b>'+passed(db)+' из 10</b>')+bar(passed(db)/10),'overviewCourse')+
+ plate(line('<div><h2>Aula Internacional Plus 1</h2><p>'+courseDecks+' '+plural(courseDecks,'колода','колоды','колод')+' · '+courseCards+' '+plural(courseCards,'карточка','карточки','карточек')+'</p></div>','<b>'+passed(db)+' из '+course.length+'</b>')+bar(passed(db)/course.length),'overviewCourse')+
  levels.map((text,l)=>section(text,tag('Этап '+(l+1)))+'<div class="modulegrid">'+course.map((m,u)=>{
   if(level(u)!==l)return '';
-  const finished=complete(db,u),status=finished?'Пройден':doneParts(db,u)+' / 6';
-  return row('unit:'+u,'<span class="serial">'+(finished?ico('check'):u)+'</span>',m.title,m.ru,tag(status)+ico('next',18),finished?'finished':u===current(db)?'current':'')
+  const finished=complete(db,u),status=finished?'Пройден':doneParts(db,u)+' / '+(m.sets.length+2);
+  return row('unit:'+u,'<span class="serial">'+(finished?ico('check'):u)+'</span>',m.title,m.ru+' · '+wordCount(m.words.length),tag(status)+ico('next',18),finished?'finished':u===current(db)?'current':'')
  }).join('')+'</div>').join(''),'course')
 }
-function unitPage(){
- const m=course[unit],difficulty=['С испанского · С примером','В обе стороны · С примером','С русского · С примером','В обе стороны · Без подсказки'];
- const sets=m.sets.map((s,k)=>{
-  const n=packCount(db,unit,k);
-  return row('set:'+k,coin(n===5?'check':'cards',n===5?'mint':'sun'),s.title,difficulty[k],tag(n+' / 5')+ico('next',16),n===5?'finished':'')
+const decksPerPage=5;
+let lessonTab=0,lessonQuery='',lessonPage=0;
+function openUnit(u){
+ unit=u;lessonTab=0;lessonQuery='';
+ lessonPage=Math.floor(Math.max(0,nextDeck(db,unit))/decksPerPage);
+ go('unit')
+}
+function lessonList(){
+ const m=course[unit],q=folded(lessonQuery),size=lessonTab?10:decksPerPage;
+ const matches=w=>[w.es,w.ru,...(w.accept||[])].some(s=>folded(s).includes(q));
+ const found=(lessonTab?m.words:m.sets).flatMap((entry,i)=>{
+  const hit=!q||(lessonTab?matches(entry):folded(entry.title).includes(q)||entry.words.some(matches));
+  return hit?[i]:[]
+ });
+ if(!found.length)return '<p class="empty">Ничего не нашлось. Попробуй другое слово.</p>';
+ const pages=Math.ceil(found.length/size);
+ lessonPage=Math.max(0,Math.min(pages-1,lessonPage));
+ const start=size*lessonPage;
+ const list=found.slice(start,start+size).map(i=>{
+  if(lessonTab){
+   const w=m.words[i];
+   return wordRow(w,'inspect:'+i,dictionaryEntry(db,w.es)?.status)
+  }
+  const s=m.sets[i],n=packCount(db,unit,i),done=n===s.words.length;
+  const example=q?s.words.find(matches):null;
+  const preview=example?example.es+' · '+example.ru:s.words.slice(0,2).map(w=>w.es).join(' · ');
+  return row('set:'+i,'<span class="coin '+(done?'mint':'sun')+'">'+(done?ico('check',22):i+1)+'</span>',
+   esc(s.title),esc(preview),tag(n+' / '+s.words.length)+ico('next',16),done?'finished':'')
  }).join('');
- const q=db.quiz[unit]||0,ph=countSolved(db,unit);
- return main(backLine('Модуль '+unit,'unitback')+heading(m.title,tag('A1 · '+(level(unit)+1),'leveltag'))+'<p class="lede">'+m.goal+'</p>'+
- '<div class="unitgrid"><div>'+section('Карточки',tag('20 слов и фраз'))+'<div class="stack">'+sets+row('set:4',coin('shuffle','lilac'),'Перемешать','10 случайных карточек из урока')+'</div></div>'+
- '<div>'+section('Закрепление',tag(doneParts(db,unit)+' из 6 шагов'))+'<div class="stack">'+row('phrases:'+unit,coin('talk','rose'),'Составь фразу','Из слов на испанском',tag(ph+' / 6')+ico('next',16),ph===6?'finished':'')+
+ const ranges=Array.from({length:pages},(_,i)=>{
+  const begin=i*size,end=Math.min(found.length,begin+size);
+  return '<option value="'+i+'"'+(i===lessonPage?' selected':'')+'>'+(begin+1)+'–'+end+' · '+
+   esc(lessonTab?m.words[found[begin]].es:m.sets[found[begin]].title)+'</option>'
+ }).join('');
+ const pager=pages<2?'':'<div class="pager lessonPager">'+
+  btn('lessonpage:'+(lessonPage-1),ico('back',19),'round','aria-label="Предыдущая страница" '+(lessonPage?'':'disabled'))+
+  '<label class="jump">'+(start+1)+'–'+Math.min(start+size,found.length)+' из '+found.length+ico('down',15)+
+   '<select id="jump" aria-label="Перейти на страницу">'+ranges+'</select></label>'+
+  btn('lessonpage:'+(lessonPage+1),ico('next',19),'round','aria-label="Следующая страница" '+(lessonPage===pages-1?'disabled':''))+'</div>';
+ return pager+'<div class="'+(lessonTab?'glossary lessonWords':'stack')+'">'+list+'</div>'
+}
+function unitPage(){
+ const m=course[unit],q=db.quiz[unit]||0,ph=countSolved(db,unit);
+ const seen=m.words.filter(w=>db.seen[w.id]).length,parts=doneParts(db,unit),steps=m.sets.length+2;
+ const old=db.legacy.includes(unit)&&parts<steps;
+ return main(backLine('Модуль '+unit,'unitback')+heading(m.title,tag('A1 · '+(level(unit)+1),'leveltag'))+
+ '<p class="lede">'+m.goal+'</p>'+
+ '<div class="unitgrid"><div class="training">'+
+ line('<b>Карточки · '+seen+' из '+m.words.length+'</b>',btn('set:-1',ico('shuffle',18)+'Микс из 10','mini'),'lessonCount')+
+ bar(seen/m.words.length)+
+ segment(['Колоды · '+m.sets.length,'Слова · '+m.words.length],'lessontab',lessonTab)+
+ '<label class="search">'+ico('search',19)+'<input id="lessonQuery" type="search" placeholder="'+(lessonTab?'Поиск по словам и переводам':'Найти тему или слово')+'" aria-label="Поиск по модулю" value="'+esc(lessonQuery)+'"></label>'+
+ '<div id="lessonList">'+lessonList()+'</div></div>'+
+ '<div>'+section('Закрепление',tag(parts+' из '+steps+' шагов'))+'<div class="stack">'+
+ row('phrases:'+unit,coin('talk','rose'),'Составь фразу','Из слов на испанском',tag(ph+' / '+m.phrases.length)+ico('next',16),ph===m.phrases.length?'finished':'')+
  row('quiz',coin('test','mint'),'Проверь себя','Нужно 2 верных ответа из 3',tag(q+' / 3')+ico('next',16),q>=2?'finished':'')+'</div>'+
+ '<p class="foot">'+(old?'Ранее пройденный модуль уже зачтён. Новые колоды можно пройти в своём темпе.':'Чтобы завершить модуль, пройди все колоды, собери фразы и сдай тест.')+'</p>'+
  '<div class="tip"><b>'+ico('bulb',19)+'Подсказка</b><p>'+m.tip+'</p></div>'+
- (complete(db,unit)&&unit<9?btn('unit:'+(unit+1),'Следующий модуль','secondary'):'')+
- '<p class="foot">Модуль засчитывается после четырёх колод, шести фраз и теста.</p></div></div>'+
- '<details><summary>Слова модуля · 20</summary><div class="glossary">'+m.words.map((w,i)=>wordRow(w,'inspect:'+i)).join('')+'</div></details>'+
- '<p class="foot">Aula Internacional Plus 1 · стр. '+m.pages+'</p>','lesson')
+ (complete(db,unit)&&unit<course.length-1?btn('unit:'+(unit+1),'Следующий модуль','secondary'):'')+
+ '<p class="foot">Aula Internacional Plus 1 · стр. '+m.pages+'</p></div></div>','lesson')
 }
 function wordRow(w,action,n){
  return row(action,'',esc(w.es),esc(w.ru),(n!=null?tag(ratings[n],'s'+n):'')+ico('next',17),'word')
@@ -116,7 +160,7 @@ function wordRow(w,action,n){
 function cards(){
  const tested=db.marks.length>0;
  return main(heading('Карточки',btn('test',ico('test',18)+(db.attempt.length?'Продолжить тест':'Пройти тест'),'mini'))+
- '<div class="practicegrid">'+practice('loop:0','loop','Без конца','Карточки · ES ⇄ RU')+practice('book','book','По урокам','40 тематических колод')+practice('phrases:'+current(db),'talk','Составь фразу','Изучаем предложения')+'</div>'+
+ '<div class="practicegrid">'+practice('loop:0','loop','Без конца','Карточки · ES ⇄ RU')+practice('book','book','По урокам',courseDecks+' '+plural(courseDecks,'колода','колоды','колод'))+practice('phrases:'+current(db),'talk','Составь фразу','Изучаем предложения')+'</div>'+
  (tested?section('Моя колода',btn('learn:'+(cardsFilter===-1?(group(3).length?3:-1):cardsFilter),ico('play',14)+'Тренировать','mini',''+(group(cardsFilter).length?'':'disabled')))+
  segment(['Все 20',...ratings.map((t,n)=>t+' '+group(n).length)],'filter',cardsFilter+1)+
  '<div class="glossary">'+(group(cardsFilter).map(w=>wordRow(w,'one:'+w.base,db.marks[w.base])).join('')||'<p class="empty">Здесь пока нет слов.</p>')+'</div>':
@@ -127,7 +171,7 @@ function progress(){
  return main(heading('Прогресс',iconBtn('settings','gear','Настройки'))+syncInfo()+
  awardPreview()+
  '<div class="metrics">'+goal()+plate('<h2>Мои результаты</h2><div class="results">'+
- [['book','Модулей',passed(db)+' / 10'],['cards','Карточек курса',cardsDone+' / 200'],['talk','Фраз собрано',Object.keys(db.solved).length+' / 60'],['dict','В словаре',db.lex.length]].map(([id,txt,num])=>line('<span>'+ico(id,18)+txt+'</span>','<b>'+num+'</b>')).join('')+'</div>','totalbox')+'</div>'+
+ [['book','Модулей',passed(db)+' / 10'],['cards','Карточек курса',cardsDone+' / '+courseCards],['talk','Фраз собрано',Object.keys(db.solved).length+' / 60'],['dict','В словаре',db.lex.length]].map(([id,txt,num])=>line('<span>'+ico(id,18)+txt+'</span>','<b>'+num+'</b>')).join('')+'</div>','totalbox')+'</div>'+
  section('Словарный тест',btn('test',db.attempt.length?'Продолжить':'Пройти тест','mini'))+(db.marks.length?numbers('see'):'<p class="lede">Узнай, какие из 20 базовых слов пора повторить.</p>')+
  '<p class="foot">Карточка даёт 2 XP, собранная фраза и верный ответ в тесте урока дают по 5 XP. За каждое задание баллы начисляются раз в день. Занимайся каждый день, чтобы сохранить серию.</p>','progress')
 }
@@ -280,7 +324,7 @@ function startLoop(n){
 function rate(n){
  if(!deck.back)return;
  const {w}=deck.card;
- const item=markStudy(db,w,n,deck.kind==='set');
+ const item=markStudy(db,w,n,deck.kind==='set'||(deck.kind==='one'&&deck.exit==='unit'));
  if(n===2)deck.known++;
  const gain=credit(db,'card:'+item.id,2);deck.gain+=gain;
  if(deck.kind==='loop'){
@@ -295,8 +339,12 @@ function rate(n){
  else{
   if(deck.kind==='one')return go(deck.exit);
   const courseMode=deck.kind==='set',k=deck.k;
+  const next=courseMode?nextDeck(db,unit,k):-1;
+  const continueCourse=next>=0?['set:'+next,'Следующая колода']:
+    countSolved(db,unit)<course[unit].phrases.length?['phrases:'+unit,'Составить фразы']:
+    !(db.quiz[unit]>=2)?['quiz','Проверь себя']:['book','К курсу'];
   return finish('¡Muy bien!','Карточек пройдено — '+deck.i+'. Знакомых — '+deck.known+'. Все слова этой тренировки есть в словаре.',deck.gain,
-    courseMode?(k<3?['set:'+(k+1),'Следующая колода']:['phrases:'+unit,'Составить фразы']):['cards','К карточкам'],
+    courseMode?continueCourse:['cards','К карточкам'],
     courseMode?['unitpage','К уроку']:['dict','Открыть словарь'])
  }
  render();if(gain)notify('+'+gain+' XP')
@@ -438,10 +486,14 @@ function act(action){
  case 'confirm':if(typed&&testText.trim())selectTest(testMark(testText,basics[db.attempt.length]));else if(testChoice!==null)selectTest(basics[db.attempt.length].correct===testChoice?2:0);break;
  case 'learn':startDeck(group(n).map(w=>({w,reverse:false})),'personal','Моя колода',screen==='summary'?'cards':screen);break;
  case 'one':startDeck([{w:basics[n]}],'one','Моя колода','cards');break;
- case 'unit':if(screen!=='unit')from=screen==='home'?'home':'book';unit=n;go('unit');break;
+ case 'unit':if(screen!=='unit')from=screen==='home'?'home':'book';openUnit(n);break;
  case 'unitback':go(from);break;
  case 'unitpage':go('unit');break;
- case 'set':startDeck(lessonCards(db,unit,n),'set',course[unit].sets[n]?.title||'Смешанная колода','unit',{k:n,short:n>=3});break;
+ case 'lessontab':lessonTab=n;lessonPage=0;render(true);break;
+ case 'lessonpage':lessonPage=n;$('#lessonList').innerHTML=lessonList();break;
+ case 'set':
+  if(screen==='summary'&&n>=0){lessonTab=0;lessonQuery='';lessonPage=Math.floor(n/decksPerPage)}
+  startDeck(lessonCards(db,unit,n),'set',course[unit].sets[n]?.title||'Смешанная колода','unit',{k:n,short:n===3||n===-1});break;
  case 'inspect':startDeck([{w:course[unit].words[n]}],'one','Модуль '+unit,'unit',{back:true});break;
  case 'sound':{
   const {w,reverse}=deck.card,ru=reverse&&!deck.back;
@@ -515,7 +567,11 @@ function act(action){
 }
 let phraseExit='home';
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-do]');if(b&&!b.disabled)act(b.dataset.do)});
+document.addEventListener('change',e=>{
+ if(e.target.id==='jump')act('lessonpage:'+e.target.value)
+});
 document.addEventListener('input',e=>{
+ if(e.target.id==='lessonQuery'){lessonQuery=e.target.value;lessonPage=0;$('#lessonList').innerHTML=lessonList()}
  if(e.target.id==='query'){query=e.target.value;dictPage=0;$('#found').innerHTML=wordList()}
  if(e.target.id==='typedtest'){testText=e.target.value;$('[data-do="confirm"]').disabled=!testText.trim()}
  if(e.target.name==='typed')deck.answer=e.target.value
@@ -558,13 +614,17 @@ function applyState(next){
   testChoice=null;testText='';
   if(!db.attempt.length)return go('cards')
  }
+ if(screen==='unit'&&document.activeElement?.id==='lessonQuery'){
+  $('#lessonList').innerHTML=lessonList();return
+ }
  if(screen==='dict'&&document.activeElement?.id==='query'){
   $('#found').innerHTML=wordList();return
  }
  if(screen==='flash'&&deck.kind==='loop'){
   const available=pools()[deck.source].items;
   if(!available.length)return go('dict');
-  const find=w=>available.find(t=>same(t.es,w.es));
+  const indexed=new Map(available.map(w=>[clean(w.es),w]));
+  const find=w=>indexed.get(clean(w.es));
   deck.pool=available;
   deck.bag=deck.bag.map(find).filter(Boolean);
   const refreshed=find(deck.card.w);

@@ -50,11 +50,24 @@ act('page:1');assert.equal((wordList().match(/data-do="detail:/g)||[]).length,9)
 assert.equal(filtered().length,21)
 act('dictfilter:2');assert.equal(dictPage,0)
 console.log('legacy, custom words, singleton endless, test ok')
+act('book');act('unit:3')
+const searchLesson=value=>docInput({target:{id:'lessonQuery',value}});
+const docInput=document.events.input;
+searchLesson('солончак');assert(lessonList().includes('el salar'))
+act('lessontab:1');searchLesson('oceano');assert(lessonList().includes('el océano'))
+searchLesson('нет_такого_слова');assert(lessonList().includes('Ничего не нашлось'))
+searchLesson('');act('lessonpage:999');assert(lessonList().includes('inspect:'+(course[3].words.length-1)))
+act('unitback');act('unit:0');act('lessontab:1');act('lessonpage:2');act('inspect:20');act('rate:2')
+assert(db.seen['m0-20']);assert.equal(lessonPage,2);assert.equal(lessonTab,1);assert.equal(screen,'unit')
 let variants=0
 for(let u=0;u<10;u++){
  act('book');act('unit:'+u)
  let words=new Set()
- for(let k=0;k<4;k++){
+ assert.equal((lessonList().match(/data-do="set:/g)||[]).length,5);
+ act('lessontab:1');assert.equal((lessonList().match(/data-do="inspect:/g)||[]).length,10)
+ act('lessonpage:2');act('inspect:20');assert.equal(deck.card.w.id,'m'+u+'-20');act('deckback')
+ act('lessontab:0')
+ for(let k=0;k<course[u].sets.length;k++){
   act('set:'+k);assert.equal(deck.list.length,5)
   for(let i=0;i<5;i++){
    let w=deck.card.w;assert.ok(w.ex&&w.tr&&w.es&&w.ru);assert.ok(!w.forms||w.forms.length===6)
@@ -63,9 +76,9 @@ for(let u=0;u<10;u++){
   }
   assert.equal(packCount(db,u,k),5);assert.equal(screen,'summary');reload();act('unitpage')
  }
- assert.equal(words.size,20)
+ assert.equal(words.size,course[u].words.length);assert.equal(nextDeck(db,u),-1)
  const before=db.xp
- act('set:4');assert.equal(deck.list.length,10);assert.equal(unique(deck.list.map(c=>c.w)).length,10)
+ act('set:-1');assert.equal(deck.list.length,10);assert.equal(unique(deck.list.map(c=>c.w)).length,10)
  for(let j=0;j<10;j++){act('flip');act('rate:2')}
  assert.equal(db.xp,before)
  act('unitpage');act('phrases:'+u)
@@ -105,4 +118,4 @@ act('dict');act('detail:'+dictionaryEntry(db,'la bóveda').id);act('remove');act
 console.log('all pools and delete ok')
 const cases=Object.keys(db.lex);console.log('storage bytes',JSON.stringify(db).length)
 `
-require('node:test')('Full guest course with manual words, reset, quiz, 200 cards and sentence variants',()=>new Function(...Object.keys(args),source+'\n'+tests)(...Object.values(args)))
+require('node:test')('Full guest course with manual words, reset, quiz, all course cards and sentence variants',()=>new Function(...Object.keys(args),source+'\n'+tests)(...Object.values(args)))

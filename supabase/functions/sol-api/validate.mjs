@@ -1,10 +1,14 @@
+import {courseCardCount, isCourseCard} from './progress.mjs';
+
+// Preserve the full legacy dictionary allowance in addition to the course.
+export const maxDictionary = 2000 + courseCardCount + 20;
 // Validate the parsed JSON value before sending it to PostgreSQL.
 // The HTTP layer separately limits the number of bytes in a request.
 const stateKeys = new Set([
   'schema', 'demo', 'marks', 'xp', 'history', 'earned', 'quiz', 'attempt',
-  'last', 'seen', 'solved', 'lex', 'legacy', 'serial', 'resetId', 'records'
+  'last', 'seen', 'solved', 'lex', 'legacy', 'serial', 'resetId', 'records', 'courseVersion'
 ]);
-const recordLimits = {personal: 2000, known: 2000, dictionary: 2000, round: 1000000, written: 1000000};
+const recordLimits = {personal: 2000, known: maxDictionary, dictionary: maxDictionary, round: 1000000, written: 1000000};
 const wordKeys = new Set([
   'id', 'es', 'ru', 'ex', 'tr', 'origins', 'added', 'status', 'forms', 'accept', 'manual'
 ]);
@@ -22,13 +26,12 @@ const nonempty = (v, length) => text(v, length) && v.trim().length > 0;
 const origin = x => typeof x === 'string' && /^(test|u[0-9])$/.test(x);
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const phrase = /^[0-9]-[0-5]$/;
-const card = /^m[0-9]-(?:[0-9]|1[0-9])$/;
 const serialId = /^d[1-9][0-9]{0,8}$/;
 const lexId = (id, serial) => typeof id === 'string' && serialId.test(id) && Number(id.slice(1)) <= serial;
 
 function dictionary(lex, serial) {
   const ids = new Set(), words = new Set();
-  return list(lex, 2000, w => {
+  return list(lex, maxDictionary, w => {
     if (!fields(w, wordKeys) || !lexId(w.id, serial) || ids.has(w.id) ||
         !day(w.added) || !rating(w.status) ||
         !nonempty(w.es, 90) || !nonempty(w.ru, 90) ||
@@ -56,6 +59,7 @@ function map(x, max, validEntry) {
 
 export function validState(s) {
   return fields(s, stateKeys) && s.demo === false && s.schema === 2 &&
+    (!('courseVersion' in s) || s.courseVersion === 2) &&
     (!('resetId' in s) || s.resetId === '' || (typeof s.resetId === 'string' && uuid.test(s.resetId))) &&
     (!('records' in s) || map(s.records, 5, (k, v) => Object.hasOwn(recordLimits, k) && uint(v, recordLimits[k]))) &&
     uint(s.serial, 999999999) && uint(s.xp, 1000000000) && day(s.last) &&
@@ -64,7 +68,7 @@ export function validState(s) {
     list(s.legacy, 10, n => uint(n, 9)) && unique(s.legacy) &&
     map(s.history, 20000, (k, v) => /^(?:0|[1-9][0-9]{0,4})$/.test(k) && uint(v, 1000000)) &&
     map(s.quiz, 10, (k, v) => /^[0-9]$/.test(k) && uint(v, 3)) &&
-    map(s.seen, 200, (k, v) => card.test(k) && v === true) &&
+    map(s.seen, courseCardCount, (k, v) => isCourseCard(k) && v === true) &&
     map(s.solved, 60, (k, v) => phrase.test(k) && v === true) &&
     map(s.earned, 5000, (k, v) => k.startsWith('card:')
       ? v === 2 && lexId(k.slice(5), s.serial)

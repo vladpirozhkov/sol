@@ -591,3 +591,28 @@ dialog p{margin-top:12px;color:var(--muted)}
 .reminderButton[aria-checked=true]+#reminderNote{color:#146f51}
 #reminderRetry[hidden]{display:none}
 #reminderRetry{margin-top:4px;font-size:14px}
+
+/* Browse larger units without mounting the entire word list. */
+.lesson .training .segment{margin:17px 0 12px}
+.training .search{margin:0;padding:11px 13px}
+.lessonCount{margin-bottom:10px;font-size:16px}
+.lessonCount .mini{background:var(--lavender);color:#6742a5;padding:9px 13px}
+.lessonPager{margin:10px 0;justify-content:space-between}
+.lessonPager .round{background:transparent}
+.jump{display:flex;align-items:center;gap:6px;position:relative;padding:10px 14px;cursor:pointer;font-size:15px}
+.jump select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.jump:focus-within{outline:2px solid var(--orange);border-radius:20px}
+.lessonWords{grid-template-columns:100%}
+.training .desc small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.training .desc{min-width:0;overflow:hidden}
+#lessonList>.stack:first-child{margin-top:14px}
+@media(max-width:600px){
+ .lesson .backline{margin-bottom:13px}
+ .lesson .lede{font-size:15px;margin-bottom:12px}
+ .lesson .training .segment{margin:12px 0 9px}
+ .lessonPager{margin:4px 0}
+ .lessonCount{font-size:15px}
+ .lessonCount .mini{font-size:13px;gap:5px;padding:9px 10px}
+ .training .row{padding-block:10px;min-height:64px}
+ .training .stack{gap:9px}
+}

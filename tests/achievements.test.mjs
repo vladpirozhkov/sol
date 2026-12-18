@@ -59,7 +59,7 @@ test('A placement test, a single full deck, a passed module and a perfect score 
   markStudy(d,words[4],1,true);
   assert.equal(award(d, 'packs-1').unlocked, true);
   for (const w of words) markStudy(d,w,1,true);
-  assert.equal(achievementStats(d).cards, 20);
+  assert.equal(achievementStats(d).cards, words.length);
   course[0].phrases.forEach((_,i) => { d.solved['0-'+i] = true; });
   assert.equal(award(d, 'phrases-6').unlocked, true);
   d.quiz[0] = 1;

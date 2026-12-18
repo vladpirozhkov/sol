@@ -31,7 +31,9 @@ function mergeStudy(base, local, remote) {
   }
   out.seen = {...local.seen, ...remote.seen};
   out.solved = {...local.solved, ...remote.solved};
-  out.legacy = union(remote.legacy, local.legacy);
+  // Check legacy completions before unioning cards from two different devices.
+  out.legacy = union(migrate(remote).legacy, migrate(local).legacy);
+  out.courseVersion = 2;
   for (const [unit, score] of Object.entries(local.quiz)) {
     out.quiz[unit] = Math.max(score, remote.quiz[unit] || 0);
   }

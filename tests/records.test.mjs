@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {validState} from '../supabase/functions/sol-api/validate.mjs';
+import {validState,maxDictionary} from '../supabase/functions/sol-api/validate.mjs';
 
 const source = ['vocab', 'modules', 'sets', 'phrases', 'study', 'merge']
   .map(name => readFileSync(new URL('../web/' + name + '.js', import.meta.url), 'utf8'))
@@ -11,7 +11,7 @@ const blank = () => fresh(false);
 
 test('records are optional in v2 and each personal best has an inclusive bound', () => {
   const check = records => validState({...blank(), records});
-  const limits = {personal: 2000, known: 2000, dictionary: 2000, round: 1000000, written: 1000000};
+  const limits = {personal: 2000, known: maxDictionary, dictionary: maxDictionary, round: 1000000, written: 1000000};
   assert.ok(validState(blank()));
   assert.ok(check({}));
   assert.ok(check(limits));

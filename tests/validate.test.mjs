@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validState } from '../supabase/functions/sol-api/validate.mjs';
+import { validState,maxDictionary } from '../supabase/functions/sol-api/validate.mjs';
 
 const src = ['vocab', 'modules', 'sets', 'phrases', 'study']
   .map(id => readFileSync(new URL('../web/' + id + '.js', import.meta.url), 'utf8'))
   .join('\n;');
-const { fresh, basics, course, credit, markStudy, record } =
-  new Function(src + '\nreturn {fresh, basics, course, credit, markStudy, record}')();
+const { fresh, basics, course, credit, markStudy, record, clean } =
+  new Function(src + '\nreturn {fresh, basics, course, credit, markStudy, record, clean}')();
 
 function ownWord() {
   const state = fresh(false);
@@ -30,7 +30,7 @@ test('accepts fresh, in-progress, reset and deleted-word snapshots', () => {
   assert.ok(validState(custom));
 });
 
-test('round trips all 200 course cards, 20 placement words, phrase and quiz XP, and manual entries', () => {
+test('round trips all course cards, 20 placement words, phrase and quiz XP, and manual entries', () => {
   const s = ownWord();
   s.marks = basics.map((_, i) => i % 3);
   for (const w of basics) markStudy(s, w, 2);
@@ -48,9 +48,9 @@ test('round trips all 200 course cards, 20 placement words, phrase and quiz XP, 
     s.quiz[u] = unit.quiz.length;
     assert.ok(validState(JSON.parse(JSON.stringify(s))), 'unit ' + u);
   }
-  assert.equal(Object.keys(s.seen).length, 200);
+  assert.equal(Object.keys(s.seen).length,course.flatMap(m=>m.words).length);
   assert.equal(Object.keys(s.solved).length, 60);
-  assert.equal(s.lex.length, 219);
+  assert.equal(s.lex.length,new Set([ownWord().lex[0],...basics,...course.flatMap(m=>m.words)].map(w=>clean(w.es))).size);
   assert.ok(s.lex.some(w => w.origins.length === 2));
 });
 
@@ -65,14 +65,14 @@ test('rejects invalid fields, malicious keys, unknown account data, and numeric 
   for (const field of Object.keys(fresh(false))) {
     const s = fresh(false);
     delete s[field];
-    if (field !== 'resetId') assert.equal(validState(s), false, field);
+    if (field !== 'resetId' && field !== 'courseVersion') assert.equal(validState(s), false, field);
   }
   for (const bad of [null, false, [], 0, {}, 'test', Object.create(fresh(false)),
     ...[
       { demo: true }, { schema: 1 }, { user_id: 1 }, { resetId: 'bogus' },
       { xp: -1 }, { xp: Infinity }, { xp: 3.5 }, { xp: 1e10 }, { serial: -1 },
       { marks: [0] }, { marks: Array(20).fill(3) }, { attempt: Array(20).fill(1) },
-      { last: 'today' }, { seen: { 'm0-20': true } }, { seen: { 'm0-1': 1 } },
+      { last: 'today' }, { courseVersion: 3 }, { seen: { ['m0-'+course[0].words.length]: true } }, {seen:{'m8-02':true}}, { seen: { 'm0-1': 1 } },
       { solved: { '1-6': true } }, { quiz: { 0: 4 } }, { legacy: [2, 2] },
       { history: { '20301': -1 } }, { earned: { 'phrase:1-2': 6 } },
       { earned: { 'card:d2': 2 } }, { history: { constructor: 2 } },
@@ -102,6 +102,6 @@ test('rejects duplicate IDs, dictionary keys, invalid HTML and malformed entries
   assert.equal(validState(s), false);
   Object.assign(s.lex[1], {id: 'd2', es: '¡EL ÁGUILA!'});
   assert.equal(validState(s), false);
-  s.lex = Array(2001).fill(s.lex[0]);
+  s.lex = Array(maxDictionary+1).fill(s.lex[0]);
   assert.equal(validState(s), false);
 });

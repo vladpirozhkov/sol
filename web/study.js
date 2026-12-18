@@ -4,6 +4,8 @@ const course=modules.map((m,u)=>{
  const sets=[{title:series[u].title,words:m.words},...series[u].sets].map((s,k)=>({...s,words:s.words.map((w,j)=>({...w,id:'m'+u+'-'+(5*k+j),u,k}))}));
  return {...m,sets,words:sets.flatMap(s=>s.words),phrases:phrases[u]};
 });
+const courseCards=course.reduce((count,m)=>count+m.words.length,0);
+const courseDecks=course.reduce((count,m)=>count+m.sets.length,0);
 const basics=vocab.map((w,i)=>({...w,id:'v'+i,base:i}));
 const allWords=[...basics,...course.flatMap(m=>m.words)];
 const byId=new Map(allWords.map(w=>[w.id,w]));
@@ -27,7 +29,7 @@ function fresh(demo=true){
  const d=today();
  return {demo,marks:demo?vocab.map((_,j)=>[0,3,17,18].includes(j)?2:[5,9].includes(j)?1:0):[],xp:demo?120:0,
   history:demo?{[d-4]:35,[d-3]:25,[d-2]:30,[d-1]:20,[d]:10}:{},earned:{},quiz:{},attempt:[],last:d,
-  seen:{},solved:{},lex:[],legacy:[],schema:2,serial:0};
+  seen:{},solved:{},lex:[],legacy:[],schema:2,courseVersion:2,serial:0};
 }
 function migrate(prev){
  const next={...fresh(false),...(prev||fresh())};
@@ -37,9 +39,16 @@ function migrate(prev){
    if(/^w:m\d-\d$/.test(id))next.seen[id.slice(2)]=true
   }
  }
+ // Old courses had exactly four decks. Preserve only actual completions.
+ if(prev?.schema===2 && !prev.courseVersion){
+  next.legacy=course.flatMap((_,u)=>complete(prev,u)?[u]:[]);
+ }
  return next
 }
-function dictionaryEntry(state,es){return state.lex.find(item=>same(item.es,es))}
+function dictionaryEntry(state,es){
+ const key=clean(es);
+ return state.lex.find(item=>clean(item.es)===key)
+}
 function record(state,w,status,source){
  let item=dictionaryEntry(state,w.es);
  if(!item){
@@ -56,10 +65,16 @@ function record(state,w,status,source){
 }
 function initStudy(prev){
  const d=migrate(prev);
- for(const w of basics)if(d.marks[w.base]===2&&!dictionaryEntry(d,w.es))record(d,w,2,'test');
+ // Index existing words once when opening or merging a large profile.
+ const present=new Set(d.lex.map(w=>clean(w.es)));
+ function restore(w,rating,source){
+  const key=clean(w.es);
+  if(!present.has(key)){record(d,w,rating,source);present.add(key)}
+ }
+ for(const w of basics)if(d.marks[w.base]===2)restore(w,2,'test');
  for(const id of Object.keys(d.seen)){
   const w=byId.get(id);
-  if(w&&!dictionaryEntry(d,w.es))record(d,w,1,'u'+w.u);
+  if(w)restore(w,1,'u'+w.u);
  }
  return d
 }
@@ -71,8 +86,25 @@ function credit(d,key,points){
 }
 function packCount(d,u,k){return course[u].sets[k].words.filter(w=>d.seen[w.id]).length}
 function countSolved(d,u){return course[u].phrases.filter((p,i)=>d.solved[u+'-'+i]).length}
-function doneParts(d,u){return course[u].sets.filter((_,k)=>packCount(d,u,k)===5).length+Number(countSolved(d,u)===6)+Number(d.quiz[u]>=2)}
-function complete(d,u){return d.legacy.includes(u)||doneParts(d,u)===6}
+function doneParts(d,u){
+ const m=course[u];
+ return m.sets.filter((s,k)=>packCount(d,u,k)===s.words.length).length+
+  Number(countSolved(d,u)===m.phrases.length)+Number(d.quiz[u]>=2)
+}
+function complete(d,u){
+ if(d.legacy.includes(u))return true;
+ if(!d.courseVersion)return course[u].sets.slice(0,4).every((s,k)=>packCount(d,u,k)===s.words.length)&&
+   countSolved(d,u)===course[u].phrases.length&&d.quiz[u]>=2;
+ return doneParts(d,u)===course[u].sets.length+2
+}
+function nextDeck(d,u,after=-1){
+ const sets=course[u].sets;
+ for(let i=1;i<=sets.length;i++){
+  const k=(after+i)%sets.length;
+  if(packCount(d,u,k)<sets[k].words.length)return k;
+ }
+ return -1
+}
 function current(d){const n=course.findIndex((_,u)=>!complete(d,u));return n<0?9:n}
 function passed(d){return course.filter((_,u)=>complete(d,u)).length}
 function markStudy(d,w,status,track=false){
@@ -89,12 +121,19 @@ function testMark(s,w){
  return [w.ru,...w.accept].some(a=>same(input,a))?2:0
 }
 function checkTranslation(s,w,reverse){
- const accepted=reverse?[w.es,w.es.replace(/^(el|la|los|las) /i,'')]:[w.ru,w.ru.replace(/ \(.+?\)$/,''),...(w.accept||[]),...w.ru.split(/[,;/]/)];
+ // A comma can separate translations or introduce a dependent clause.
+ const base=w.ru.replace(/\s*\([^()]*\)/g,'').trim();
+ const variants=base.split(/[;/]|,(?!\s*(?:что|чем|как|котор[а-яё]+|где|когда|если|кто|пока|так как)(?:\s|[.…?!,]|$))/i);
+ const accepted=reverse?[w.es,w.es.replace(/^(el|la|los|las) /i,'')]:
+  [w.ru,base,...(w.accept||[]),...variants];
  return clean(s)!==''&&accepted.some(v=>same(s,v))
 }
 function lessonCards(d,u,k){
- const words=k===4?shuffle(course[u].words).slice(0,10):shuffle(course[u].sets[k].words);
- if(k!==4)words.sort((a,b)=>Number(!!d.seen[a.id])-Number(!!d.seen[b.id]));
+ const mixed=k===-1;
+ const words=shuffle(mixed?course[u].words:course[u].sets[k].words);
+ // Rotate through the full module before the mixed practice starts repeating.
+ words.sort((a,b)=>Number(!!d.seen[a.id])-Number(!!d.seen[b.id]));
+ if(mixed)words.splice(10);
  // First recognition, then alternating recall, finally independent recall.
  return words.map((w,i)=>({w,reverse:k===0?false:k===2?true:k===1?i%2===1:(i+u)%2===0}))
 }

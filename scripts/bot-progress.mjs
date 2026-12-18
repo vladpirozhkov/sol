@@ -17,6 +17,9 @@ ${shape.map(m => '  '+JSON.stringify(m)).join(',\n')}
 }));
 ${rules.join('\n')}
 ${web('achievements').trim()}
+const ids = new Set(course.flatMap(m=>m.sets.flatMap(s=>s.words.map(w=>w.id))));
+export const courseCardCount = ids.size;
+export const isCourseCard = id=>ids.has(id);
 export {achievements, awardGroups};
 `;
 const output = new URL('../supabase/functions/sol-api/progress.mjs', import.meta.url);
