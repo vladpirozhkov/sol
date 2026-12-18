@@ -2,8 +2,9 @@
 // The HTTP layer separately limits the number of bytes in a request.
 const stateKeys = new Set([
   'schema', 'demo', 'marks', 'xp', 'history', 'earned', 'quiz', 'attempt',
-  'last', 'seen', 'solved', 'lex', 'legacy', 'serial', 'resetId'
+  'last', 'seen', 'solved', 'lex', 'legacy', 'serial', 'resetId', 'records'
 ]);
+const recordLimits = {personal: 2000, known: 2000, dictionary: 2000, round: 1000000, written: 1000000};
 const wordKeys = new Set([
   'id', 'es', 'ru', 'ex', 'tr', 'origins', 'added', 'status', 'forms', 'accept', 'manual'
 ]);
@@ -56,6 +57,7 @@ function map(x, max, validEntry) {
 export function validState(s) {
   return fields(s, stateKeys) && s.demo === false && s.schema === 2 &&
     (!('resetId' in s) || s.resetId === '' || (typeof s.resetId === 'string' && uuid.test(s.resetId))) &&
+    (!('records' in s) || map(s.records, 5, (k, v) => Object.hasOwn(recordLimits, k) && uint(v, recordLimits[k]))) &&
     uint(s.serial, 999999999) && uint(s.xp, 1000000000) && day(s.last) &&
     list(s.marks, 20, rating) && (s.marks.length === 0 || s.marks.length === 20) &&
     list(s.attempt, 19, rating) &&

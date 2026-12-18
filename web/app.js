@@ -7,6 +7,7 @@ const sync=solSync({
  onState:applyState,onStatus:syncStatus
 });
 let screen='home',unit=current(db),from='home',cardsFilter=-1,dictFilter=0,query='',toastTimer;
+let awardGroup=0,unlocked=new Set(),dictPage=0,dictScroll=0,chartScroll=0;
 let deck,task,quiz,summary,testChoice=null,typed=false,testText='',backTest='cards',selectedWord=null,editId=null;
 const nav=[['home','Сегодня'],['cards','Карточки'],['book','Курс'],['dict','Словарь'],['chart','Прогресс']];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -28,11 +29,30 @@ const turns=(num,total)=>'<div class="counter">'+bar(num/total)+'<b>'+num+' из
 const backLine=(title,action,extra='')=>'<div class="backline">'+iconBtn(action,'back','Назад')+'<b>'+esc(title)+'</b>'+(extra||'<span></span>')+'</div>';
 const plate=(body,cls='')=>'<section class="plate '+cls+'">'+body+'</section>';
 const main=(body,cls='')=>'<main class="wrap '+cls+'">'+body+'</main>';
-function notify(txt){
- const el=$('#notice');el.textContent=txt;el.classList.add('visible');clearTimeout(toastTimer);
- toastTimer=setTimeout(()=>el.classList.remove('visible'),txt.startsWith('+')?1150:2500)
+function notify(txt,award=false){
+ const el=$('#notice');el.textContent=txt;el.classList.toggle('prize',award);
+ if(award)el.insertAdjacentHTML('afterbegin',ico('trophy',21));
+ el.classList.add('visible');clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>el.classList.remove('visible'),award?2900:txt.startsWith('+')?1150:2500)
 }
-function save(){persisted=sync.save(db)}
+function trackAwards(celebrate){
+ const earned=achievements(db).filter(a=>a.unlocked);
+ const added=earned.filter(a=>!unlocked.has(a.id));
+ unlocked=new Set(earned.map(a=>a.id));
+ if(!celebrate||!added.length)return;
+ // Render and ordinary XP notifications finish in this turn, then show one
+ // reward even when several milestones fell on the same answer.
+ queueMicrotask(()=>{
+  const label=added.length===1?'Открыто достижение «'+added[0].title+'»': 'Новые достижения · '+added.map(a=>a.title).join(' · ');
+  notify(label,true);
+  if(inTelegram&&uiVersion('6.1'))tgRun(()=>tg.HapticFeedback.notificationOccurred('success'))
+ })
+}
+function save(){
+ rememberBests(db);
+ persisted=sync.save(db);
+ if(persisted)trackAwards(true)
+}
 function header(){
  const menu=nav.map(([id,title])=>btn(id,ico(id,21)+title,screen===id?'active':'',screen===id?'aria-current="page"':'')).join('');
  return '<header><div class="wrap">'+btn('home',logo(),'logo','aria-label="Sol — на главную"')+
@@ -97,18 +117,50 @@ function cards(){
  section('Проверим словарный запас?')+'<p class="lede">Пройди тест из 20 слов, чтобы получить свою колоду. Можно выбрать вариант или ввести перевод.</p>'+btn('test',db.attempt.length?'Продолжить':'Начать тест')),'collection')
 }
 function progress(){
- const cardsDone=Object.keys(db.seen).length,extra=db.lex.filter(w=>w.manual).length,s=streak(db);
+ const cardsDone=Object.keys(db.seen).length;
  return main(heading('Прогресс',iconBtn('settings','gear','Настройки'))+syncInfo()+
+ awardPreview()+
  '<div class="metrics">'+goal()+plate('<h2>Мои результаты</h2><div class="results">'+
  [['book','Модулей',passed(db)+' / 10'],['cards','Карточек курса',cardsDone+' / 200'],['talk','Фраз собрано',Object.keys(db.solved).length+' / 60'],['dict','В словаре',db.lex.length]].map(([id,txt,num])=>line('<span>'+ico(id,18)+txt+'</span>','<b>'+num+'</b>')).join('')+'</div>','totalbox')+'</div>'+
- section('Достижения')+'<div class="awards">'+[['fire','Три дня подряд',s>=3],['book','Первый модуль',passed(db)>0],['dict','Свои слова',extra>0],['trophy','Цель дня',dayXP()>=30]].map(([id,text,on])=>'<div class="'+(on?'got':'')+'">'+ico(id,25)+text+'</div>').join('')+'</div>'+
  section('Словарный тест',btn('test',db.attempt.length?'Продолжить':'Пройти тест','mini'))+(db.marks.length?numbers('see'):'<p class="lede">Узнай, какие из 20 базовых слов пора повторить.</p>')+
  '<p class="foot">Карточка даёт 2 XP, собранная фраза и верный ответ в тесте урока дают по 5 XP. За каждое задание баллы начисляются раз в день. Занимайся каждый день, чтобы сохранить серию.</p>','progress')
+}
+function awardPreview(){
+ const all=achievements(db),count=all.filter(a=>a.unlocked).length;
+ return btn('awards','<span class="cup">'+ico('trophy',29)+'</span><span class="shelfInfo">'+
+ '<span class="line"><strong>Достижения</strong><b>'+count+' из '+all.length+'</b></span>'+
+ bar(count/all.length)+'</span>'+ico('next',21),'shelf')
+}
+function medal(a){
+ return '<span class="medal '+a.tone+(a.unlocked?' won':'')+'">'+ico(a.icon,28)+
+ (a.unlocked?'<span>'+ico('check',14)+'</span>':'')+'</span>'
+}
+function awards(){
+ const all=achievements(db),count=all.filter(a=>a.unlocked).length;
+ const list=all.filter(a=>a.group===awardGroup);
+ return main(backLine('Достижения','chartback')+
+ '<div class="awardHero"><div><b>'+(count===all.length?'Вся коллекция собрана!':'В коллекции')+'</b>'+
+ '<strong>'+count+' из '+all.length+'</strong>'+bar(count/all.length)+'</div>'+
+ '<span class="bigCup">'+ico('trophy',52)+ico('star',25)+ico('star',18)+'</span></div>'+
+ segment(awardGroups.map(g=>g.label),'awardgroup',awardGroup)+
+ '<div class="awards">'+list.map(a=>btn('award:'+a.id,medal(a)+
+ '<span class="awardText"><strong>'+a.title+'</strong><small>'+(a.unlocked?'Получено':a.value+' из '+a.target)+'</small></span>'+
+ (a.unlocked?'':bar(a.value/a.target)),'awardTile'+(a.unlocked?' got':''),
+ 'aria-label="'+esc(a.title+'. '+a.goal+' '+(a.unlocked?'Получено':a.value+' из '+a.target))+'"')).join('')+'</div>'+
+ '<p class="foot">Нажми на награду, чтобы узнать условия.</p>','gallery')
+}
+function showAward(id){
+ const a=achievements(db).find(item=>item.id===id);
+ if(!a)return;
+ modal(a.title,'<div class="awardInfo">'+medal(a)+'<p>'+a.goal+'</p>'+
+ (a.unlocked?'<strong>'+ico('check',18)+'Награда получена</strong>':bar(a.value/a.target)+'<b>'+a.value+' из '+a.target+'</b>')+'</div>'+
+ btn('close','Понятно',a.unlocked?'secondary':'primary'))
 }
 function filtered(){
  const q=folded(query);
  return db.lex.filter(w=>[true,w.origins.some(k=>k.startsWith('u')),w.manual,w.status===1][dictFilter]&&(!q||[w.es,w.ru].some(v=>folded(v).includes(q)))).reverse()
 }
+const pageSize=12;
 function wordList(){
  const list=filtered();
  if(!list.length)return '<div class="empty">'+(query?'Ничего не нашлось. Попробуй другое слово.':[
@@ -116,8 +168,15 @@ function wordList(){
  'Оцени карточки в уроке, чтобы добавить их сюда.',
  'Добавь слово на испанском и его перевод.',
  'У тебя пока нет слов на повторение.'][dictFilter])+'</div>';
+ const pages=Math.ceil(list.length/pageSize);
+ dictPage=Math.min(Math.max(0,dictPage),pages-1);
+ const start=dictPage*pageSize;
+ const pager=pages<=1?'':'<div class="pager">'+
+ btn('page:'+(dictPage-1),ico('back',19),'round','aria-label="Предыдущая страница" '+(dictPage?'':'disabled'))+
+ '<span>'+(dictPage+1)+' из '+pages+'</span>'+
+ btn('page:'+(dictPage+1),ico('next',19),'round','aria-label="Следующая страница" '+(dictPage===pages-1?'disabled':''))+'</div>';
  return line('<b>'+wordCount(list.length)+'</b>',btn('loop:4',ico('loop',21)+'Тренировать','link'),'dictcount')+
- '<div class="glossary">'+list.map(w=>wordRow(w,'detail:'+w.id,w.status)).join('')+'</div>'
+ '<div class="glossary">'+list.slice(start,start+pageSize).map(w=>wordRow(w,'detail:'+w.id,w.status)).join('')+'</div>'+pager
 }
 function dictionary(){
  return main(heading('Словарь',btn('new',ico('plus',18)+'Добавить','mini add'))+
@@ -165,7 +224,8 @@ function saveWord(form){
  }else record(db,{...data,manual:true},2,null);
  save();
  if(!persisted){db=JSON.parse(old);return fail('Не удалось сохранить слово в этом браузере.')}
- query='';dictFilter=0;go(editId?'detail':'dict');notify(editId?'Слово обновлено':'Добавлено в словарь')
+ if(!editId){query='';dictFilter=0;dictPage=0}
+ go(editId?'detail':'dict');notify(editId?'Слово обновлено':'Добавлено в словарь')
 }
 function speak(s,ru=false){
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return notify('Озвучка недоступна в этом браузере');
@@ -216,7 +276,13 @@ function rate(n){
  const {w}=deck.card;
  const item=markStudy(db,w,n,deck.kind==='set');
  if(n===2)deck.known++;
- const gain=credit(db,'card:'+item.id,2);deck.gain+=gain;save();
+ const gain=credit(db,'card:'+item.id,2);deck.gain+=gain;
+ if(deck.kind==='loop'){
+  deck.writtenRun=deck.firstTry===true?(deck.writtenRun||0)+1:0;
+  rememberBests(db,deck.turn,deck.writtenRun);
+  deck.firstTry=undefined
+ }
+ save();
  deck.checked=null;deck.answer='';deck.back=false;deck.revealFull=false;
  if(deck.kind==='loop')deck.card=drawLoop(deck);
  else if(++deck.i<deck.list.length)deck.card=deck.list[deck.i];
@@ -291,7 +357,7 @@ function question(){
  (done?'<div class="feedback '+(ok?'good':'bad')+'" role="status"><b>'+(ok?'Верно!'+(quiz.added?' +5 XP':''):'Ответ — '+q.choices[q.correct])+'</b><p>'+q.why+'</p></div>':''),'quizbox')+
  (done?'<div class="controls">'+btn('next',quiz.i===2?'Результат':'Дальше')+'</div>':''),'narrow activity')
 }
-const screens={home,cards,book,unit:unitPage,dict:dictionary,detail,edit:editWord,chart:progress,test,flash,sentence,quiz:question,summary:results};
+const screens={home,cards,book,unit:unitPage,dict:dictionary,detail,edit:editWord,chart:progress,awards,test,flash,sentence,quiz:question,summary:results};
 const dialog=$('#modal');
 function modal(title,body){
  dialog.innerHTML=line('<h2 id="modalTitle">'+title+'</h2>',iconBtn('close','close','Закрыть'))+body;
@@ -303,9 +369,10 @@ function settings(mode){
  (inTelegram?btn('sync','Синхронизировать'):'')+btn('test',db.attempt.length?'Продолжить тест':'Пройти свой тест','secondary')+btn('ask:fresh','Начать с нуля','simple'))
 }
 function render(keep=false){
- const y=keep?window.scrollY:0;
- $('#app').innerHTML=(nav.some(t=>t[0]===screen)?header():'')+screens[screen]();
- backButton();window.scrollTo(0,y)
+ const y=keep?$('.view')?.scrollTop||0:0;
+ $('#app').innerHTML=(nav.some(t=>t[0]===screen)?header():'')+'<div class="view">'+screens[screen]()+'</div>';
+ $('.view').scrollTop=y;
+ backButton()
 }
 function go(to){
  if(dialog.open)dialog.close();
@@ -315,18 +382,22 @@ function act(action){
  const [a,p]=action.split(':'),n=Number(p);
  rollover(db);
  if(nav.some(t=>t[0]===a)){
-  cardsFilter=-1;dictFilter=0;query='';go(a);return
+  cardsFilter=-1;dictFilter=0;dictPage=0;query='';go(a);return
  }
  switch(a){
  case 'sync':if(dialog.open)dialog.close();sync.retry();break;
  case 'settings':settings();break;
+ case 'awards':chartScroll=$('.view').scrollTop;go('awards');break;
+ case 'awardgroup':awardGroup=n;render(true);break;
+ case 'award':showAward(p);break;
+ case 'chartback':go('chart');$('.view').scrollTop=chartScroll;break;
  case 'close':dialog.close();break;
  case 'ask':settings(p);break;
  case 'init':{
   const mine=db.lex.filter(w=>w.manual);
   db=fresh(false);db.resetId=crypto.randomUUID();
   for(const w of mine){const item=record(db,w,w.status);Object.assign(item,{es:w.es,ru:w.ru,ex:w.ex,tr:w.tr})}
-  testChoice=null;typed=false;testText='';backTest='home';cardsFilter=-1;query='';dictFilter=0;save();go('test');break
+  testChoice=null;typed=false;testText='';backTest='home';cardsFilter=-1;query='';dictFilter=0;dictPage=0;awardGroup=0;save();go('test');break
  }
  case 'see':cardsFilter=n;go('cards');break;
  case 'filter':cardsFilter=n-1;render(true);break;
@@ -351,7 +422,7 @@ function act(action){
  case 'hear':speak(basics[db.attempt.length].es);break;
  case 'showforms':deck.revealFull=!deck.revealFull;render();break;
  case 'short':deck.short=!!n;render();break;
- case 'flip':deck.back=!deck.back;deck.checked=null;if(deck.back)deck.answer='';render();break;
+ case 'flip':deck.back=!deck.back;deck.checked=null;if(deck.back){deck.answer='';deck.firstTry??=false}render();break;
  case 'rate':rate(n);break;
  case 'deckback':go(deck.exit);break;
  case 'loop':startLoop(n);break;
@@ -363,9 +434,10 @@ function act(action){
   modal('Закончить тренировку?','<p>Карточек пройдено — '+n+'. Знакомых — '+deck.known+'. За тренировку набрано '+deck.gain+' XP.</p>'+btn('quit','Завершить')+btn('close','Продолжить','simple'));break
  }
  case 'quit':go(deck.exit);break;
- case 'dictfilter':dictFilter=n;render();break;
- case 'dictback':go('dict');break;
- case 'detail':selectedWord=p;go('detail');break;
+ case 'dictfilter':dictFilter=n;dictPage=0;render();break;
+ case 'page':dictPage=n;render();break;
+ case 'dictback':go('dict');$('.view').scrollTop=dictScroll;break;
+ case 'detail':dictScroll=$('.view').scrollTop;selectedWord=p;go('detail');break;
  case 'new':editId=null;go('edit');break;
  case 'edit':editId=selectedWord;go('edit');break;
  case 'editback':go(editId?'detail':'dict');break;
@@ -416,7 +488,7 @@ function act(action){
 let phraseExit='home';
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-do]');if(b&&!b.disabled)act(b.dataset.do)});
 document.addEventListener('input',e=>{
- if(e.target.id==='query'){query=e.target.value;$('#found').innerHTML=wordList()}
+ if(e.target.id==='query'){query=e.target.value;dictPage=0;$('#found').innerHTML=wordList()}
  if(e.target.id==='typedtest'){testText=e.target.value;$('[data-do="confirm"]').disabled=!testText.trim()}
  if(e.target.name==='typed')deck.answer=e.target.value
 });
@@ -425,7 +497,7 @@ document.addEventListener('submit',e=>{
  if(e.target.id==='wordform')saveWord(e.target);
  if(e.target.id==='translation'){
   const text=e.target.elements.typed.value.trim();if(!text)return notify('Введи перевод или нажми «Не знаю»');
-  deck.answer=text;deck.checked=checkTranslation(text,deck.card.w,deck.card.reverse);deck.back=true;render()
+  deck.answer=text;deck.checked=checkTranslation(text,deck.card.w,deck.card.reverse);deck.firstTry??=deck.checked;deck.back=true;render()
  }
 });
 document.addEventListener('keydown',e=>{
@@ -438,12 +510,12 @@ document.addEventListener('keydown',e=>{
  }
 });
 function applyState(next){
- if(!loaded){
-  db=initStudy(next);rollover(db);unit=current(db);loaded=true;render();return
- }
  const old=db;
  db=initStudy(next);
- rollover(db);
+ rollover(db);rememberBests(db);trackAwards(false);
+ if(!loaded){
+  unit=current(db);loaded=true;render();return
+ }
  if(db.resetId!==old.resetId){go('home');return}
  if(screen==='edit'&&!editId)return;
  if(screen==='edit'||screen==='detail'){

@@ -18,6 +18,17 @@ function mergeStudy(base, local, remote) {
   const pick = (b, l, r) => equal(b, r) ? l : r;
   const union = (a, b) => Array.from(new Set([...a, ...b]));
   const out = copy(remote);
+  // Personal bests never decrease within one reset generation. A legacy
+  // device may send a snapshot without the optional records object.
+  for (const source of [base, local]) {
+    if (!source.records || reset(source) !== reset(remote)) continue;
+    out.records ??= {};
+    for (const key of ['personal', 'known', 'dictionary', 'round', 'written']) {
+      if (Object.hasOwn(source.records, key)) {
+        out.records[key] = Math.max(out.records[key] ?? 0, source.records[key]);
+      }
+    }
+  }
   out.seen = {...local.seen, ...remote.seen};
   out.solved = {...local.solved, ...remote.solved};
   out.legacy = union(remote.legacy, local.legacy);

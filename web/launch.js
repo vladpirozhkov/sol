@@ -27,8 +27,38 @@ function updateSafeArea(){
   document.documentElement.style.setProperty('--sol-'+side,value+'px')
  }
 }
+function fitViewport(){
+ const vv=window.visualViewport;
+ if(vv&&vv.scale!==1)return;
+ const sizes=[window.innerHeight,vv?.height,inTelegram&&tg?.viewportHeight].filter(v=>Number.isFinite(v)&&v>0);
+ if(!sizes.length)return;
+ document.documentElement.style.setProperty('--sol-height',Math.floor(Math.min(...sizes))+'px');
+ const focused=document.activeElement;
+ if(focused?.matches('input,textarea'))focused.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+// Older WebViews can pass a pull at the scroll boundary to the whole sheet.
+// Allow native text selection, zoom and normal vertical movement inside a view.
+function containSwipes(){
+ let last;
+ document.addEventListener('touchstart',event=>{
+  last=event.touches.length===1?event.touches[0]:null
+ },{passive:true});
+ document.addEventListener('touchmove',event=>{
+  if(!last||event.touches.length!==1||!event.cancelable)return;
+  const point=event.touches[0],dx=point.clientX-last.clientX,dy=point.clientY-last.clientY;
+  last=point;
+  if(event.target.closest('input,textarea,[contenteditable]')||window.visualViewport?.scale>1)return;
+  const box=event.target.closest('.view,dialog,#cloudNote');
+  if(!box||Math.abs(dx)>Math.abs(dy)||box.scrollHeight<=box.clientHeight||
+    (dy>0&&box.scrollTop<=0)||(dy<0&&box.scrollTop+box.clientHeight>=box.scrollHeight-1))event.preventDefault()
+ },{passive:false})
+}
 function setupTelegram(){
+ fitViewport();containSwipes();
+ window.addEventListener('resize',fitViewport);
+ window.visualViewport?.addEventListener('resize',fitViewport);
  if(!inTelegram||!tg)return;
+ tgRun(()=>tg.onEvent('viewportChanged',fitViewport));
  tgRun(()=>tg.ready());tgRun(()=>tg.expand());
  if(uiVersion('6.1')){
   tgRun(()=>tg.setHeaderColor('#fffbf3'));
@@ -48,7 +78,7 @@ function setupTelegram(){
   tgRun(()=>tg.onEvent('activated',()=>sync.resume()));
   tgRun(()=>tg.onEvent('deactivated',()=>sync.flush()))
  }
- updateSafeArea()
+ updateSafeArea();fitViewport()
 }
 function backButton(){
  if(inTelegram&&uiVersion('6.1'))tgRun(()=>screen==='home'?tg.BackButton.hide():tg.BackButton.show())

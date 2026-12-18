@@ -3,10 +3,10 @@ import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url), __dirname=fileURLToPath(new URL('.',import.meta.url));
 const fs =require("fs"),assert=require("assert/strict")
 const path=require("node:path").join(__dirname,"../web/")
-const source=['config','vocab','modules','sets','phrases','ui','study','merge','sync','launch','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
+const source=['config','vocab','modules','sets','phrases','ui','study','achievements','merge','sync','launch','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
 const recordMap=new Map()
 const dom={}
-const doc={getElementById(name){return this.querySelector('#'+name)},addEventListener(){},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){}},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}
+const doc={getElementById(name){return this.querySelector('#'+name)},addEventListener(){},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){},toggle(){}},insertAdjacentHTML(){},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}
 const args={assert,window:{scrollTo(){},addEventListener(){}},location:{hash:''},document:doc,localStorage:{getItem(k){return recordMap.get(k)||null},setItem(k,v){recordMap.set(k,v)}},FormData:class {constructor(data){return Object.entries(data)}},clearTimeout(){},setTimeout(){},console}
 const tests=`
 assert.equal(db.lex.length,0);assert(!db.demo);assert.equal(db.xp,0)
@@ -22,12 +22,24 @@ act('new');saveWord({es:'La Bóveda!',ru:'потолок',ex:'',tr:''}); assert.
 act('detail:'+uId);act('edit'); saveWord({es:'la bóveda',ru:'свод, хранилище',ex:'',tr:''});reload()
 act('dict');query='boveda';assert.equal(filtered().length,1);query=''
 act('dictfilter:2');act('loop:4');for(let i=0;i<10;i++){const old=deck.card.reverse;act('flip');act('rate:2');assert.equal(deck.card.reverse,!old)}
-act('stop');act('quit');act('home');act('init:fresh')
+assert.equal(db.records.round,10);assert(!db.records.written)
+act('stop');act('quit');act('chart');act('awards');assert.equal(screen,'awards')
+for(let i=0;i<5;i++){
+ act('awardgroup:'+i);assert.equal((document.getElementById('app').val.match(/class="awardTile/g)||[]).length,6);
+ for(const a of achievements(db).filter(x=>x.group===i)){
+  act('award:'+a.id);assert(dialog.open);assert(dialog.val.includes(a.goal));act('close')
+ }
+}
+act('chartback');assert.equal(screen,'chart');act('home');act('init:fresh');assert(!db.records?.round)
 assert.equal(db.lex.length,1)
 for(const w of basics){act('select:'+w.correct);act('confirm')}
 reload()
 assert.equal(db.lex.length,21)
 assert.equal(screen,'summary')
+act('dict');assert.equal((wordList().match(/data-do="detail:/g)||[]).length,12)
+act('page:1');assert.equal((wordList().match(/data-do="detail:/g)||[]).length,9)
+assert.equal(filtered().length,21)
+act('dictfilter:2');assert.equal(dictPage,0)
 console.log('legacy, custom words, singleton endless, test ok')
 let variants=0
 for(let u=0;u<10;u++){

@@ -21,3 +21,4 @@ const html=file('web/index.html').replace('<title>', '<meta http-equiv="Content-
 });
 writeFileSync(dist+'index.html',html);
 console.log('Sol frontend ready');
+await import('../tests/mobile.cjs');
