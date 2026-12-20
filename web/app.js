@@ -21,6 +21,7 @@ function linkedWord(search){
 }
 const dailyWord=linkedWord(location.search);
 const practiceLink=dailyWord&&new URLSearchParams(location.search).getAll('practice').join(',')==='1';
+const warmupLink=!dailyWord&&new URLSearchParams(location.search).getAll('warmup').join(',')==='1';
 let screen=dailyWord?'daily':'home',unit=current(db),from='home',cardsFilter=-1,dictFilter=0,query='',toastTimer;
 let detailExit='dict';
 let awardGroup=0,unlocked=new Set(),dictPage=0,dictScroll=0,chartScroll=0;
@@ -241,7 +242,7 @@ function cards(){
 function progress(){
  const cardsDone=Object.keys(db.seen).length;
  return main(heading('Прогресс',iconBtn('settings','gear','Настройки'))+syncInfo()+
- awardPreview()+
+ awardPreview()+antiPreview()+
  '<div class="metrics">'+goal()+plate('<h2>Мои результаты</h2><div class="results">'+
  [['book','Модулей',passed(db)+' / 10'],['cards','Карточек курса',cardsDone+' / '+courseCards],['talk','Фраз собрано',Object.keys(db.solved).length+' / 60'],['dict','В словаре',db.lex.length]].map(([id,txt,num])=>line('<span>'+ico(id,18)+txt+'</span>','<b>'+num+'</b>')).join('')+'</div>','totalbox')+'</div>'+
  section('Словарный тест',btn('test',db.attempt.length?'Продолжить':'Пройти тест','mini'))+(db.marks.length?numbers('see'):'<p class="lede">Узнай, какие из 20 базовых слов пора повторить.</p>')+
@@ -252,6 +253,33 @@ function awardPreview(){
  return btn('awards','<span class="cup">'+ico('trophy',29)+'</span><span class="shelfInfo">'+
  '<span class="line"><strong>Достижения</strong><b>'+count+' из '+all.length+'</b></span>'+
  bar(count/all.length)+'</span>'+ico('next',21),'shelf')
+}
+function antiPreview(){
+ const count=antiAchievements(db).filter(a=>a.active).length;
+ return btn('anti',coin('moon','lilac')+'<strong>Антиачивки</strong><b>Активно · '+count+'</b>'+ico('next',21),'antiPreview')
+}
+function antiGallery(){
+ const list=antiAchievements(db).sort((a,b)=>Number(b.active)-Number(a.active));
+ return main(backLine('Антиачивки','chartback')+
+ '<p class="antiIntro">Любую антиачивку можно снять. Все XP и награды остаются у тебя.</p>'+
+ '<div class="stack">'+list.map(a=>plate(
+  line(coin(a.icon,a.active?'lilac':'')+'<h3>'+a.title+'</h3>',tag(a.active?'Активна':'Неактивна'))+
+  '<p>'+a.goal+' '+a.fix+'</p>'+
+  (a.active?btn('recover:'+a.id,a.cta+ico('next',17),'mini'):''),
+  'antiCard'+(a.active?' pending':''))).join('')+'</div>','narrow')
+}
+function recover(id){
+ if(screen!=='anti')return;
+ const a=antiAchievements(db).find(item=>item.id===id&&item.active);
+ if(!a)return render(true);
+ if(id==='siesta'||id==='vacation')return startLoop(0);
+ if(id==='manana'){
+  query='';dictFilter=3;dictPage=0;
+  return startLoop(4)
+ }
+ from='anti';openUnit(a.unit);
+ if(id==='retake')return act('quiz');
+ startLesson(a.k);deck.exit='anti'
 }
 function medal(a){
  return '<span class="medal '+a.tone+(a.unlocked?' won':'')+'">'+ico(a.icon,28)+
@@ -455,6 +483,24 @@ function flash(){
  return main(header+mode+html+'<div class="controls">'+controls+'</div>','narrow activity flash')
 }
 let compactCards=false;
+function startWarmup(){
+ // Prefer review, then learning, then known words. Fill short dictionaries
+ // from the current lesson without changing any lesson completion flags.
+ const u=current(db),lesson=course[u].sets[nextLesson(db,u)];
+ const choices=new Map();
+ function add(words){
+  for(const w of shuffle(words)){
+   const key=clean(w.es);
+   if(!choices.has(key))choices.set(key,w);
+   if(choices.size===5)break
+  }
+ }
+ for(const status of [1,0,2])if(choices.size<5)add(db.lex.filter(w=>w.status===status));
+ if(choices.size<5&&lesson)add(lesson.words);
+ if(choices.size<5)add(course[u].words);
+ const cards=[...choices.values()].map((w,i)=>({w,reverse:i%2===1}));
+ startDeck(cards,'warmup','Разминка','home')
+}
 function startDeck(list,kind,title,exit,opts={}){
  if(!list.length)return notify('Пока нет слов для этой тренировки');
  if(kind==='set'&&opts.k>=0)usage?.count('lesson_start');
@@ -575,7 +621,7 @@ function question(){
  (done?'<div class="feedback '+(ok?'good':'bad')+'" role="status"><b>'+(ok?'Верно!'+(quiz.added?' +5 XP':''):'Ответ — '+q.choices[q.correct])+'</b><p>'+q.why+'</p></div>':''),'quizbox')+
  (done?'<div class="controls">'+btn('next',quiz.i===2?'Результат':'Дальше')+'</div>':''),'narrow activity')
 }
-const screens={home,cards,book,unit:unitPage,topic:topicScreen,dict:dictionary,daily,detail,edit:editWord,chart:progress,awards,test,flash,sentence,quiz:question,summary:results};
+const screens={home,cards,book,unit:unitPage,topic:topicScreen,dict:dictionary,daily,detail,edit:editWord,chart:progress,awards,anti:antiGallery,test,flash,sentence,quiz:question,summary:results};
 const dialog=$('#modal');
 function modal(title,body){
  dialog.innerHTML=line('<h2 id="modalTitle">'+title+'</h2>',iconBtn('close','close','Закрыть'))+body;
@@ -584,7 +630,7 @@ function modal(title,body){
 function reminderControl(){
  if(!reminders)return '';
  return '<div class="reminderSetting">'+
-  btn('reminder','<span>Напоминание о занятии<small>Каждый день в 19:00 по твоему времени</small></span>'+
+  btn('reminder','<span>Напоминания о занятиях<small>Ежедневно в 19:00 и один раз в 15:00 после 48 часов без входа. По твоему времени.</small></span>'+
    '<span class="reminderSwitch" aria-hidden="true"></span>','reminderButton',
    'id="reminderButton" role="switch" aria-checked="false" aria-describedby="reminderNote" disabled')+
   '<small id="reminderNote" role="status"></small>'+btn('reminderRetry','Проверить ещё раз','link','id="reminderRetry" hidden')+'</div>'
@@ -634,6 +680,8 @@ function act(action){
  case 'awards':usage?.count('awards');chartScroll=$('.view').scrollTop;go('awards');break;
  case 'awardgroup':awardGroup=n;render(true);break;
  case 'award':showAward(p);break;
+ case 'anti':chartScroll=$('.view').scrollTop;go('anti');break;
+ case 'recover':recover(p);break;
  case 'chartback':go('chart');$('.view').scrollTop=chartScroll;break;
  case 'close':dialog.close();break;
  case 'ask':settings(p);break;
@@ -791,7 +839,9 @@ function applyState(next){
  rollover(db);rememberBests(db);trackAwards(false);
  if(!loaded){
   unit=current(db);loaded=true;
-  if(practiceLink)startDailyPractice();else render();
+  if(practiceLink)startDailyPractice();
+  else if(warmupLink)startWarmup();
+  else render();
   return
  }
  if(db.resetId!==old.resetId){go('home');return}
@@ -813,6 +863,17 @@ function applyState(next){
  }
  if(screen==='dict'&&document.activeElement?.id==='query'){
   $('#found').innerHTML=wordList();return
+ }
+ if(screen==='flash'&&deck.kind==='warmup'){
+  // Don't restore a removed or edited personal entry after a remote sync.
+  const changed=deck.list.slice(deck.i).some(({w})=>{
+   const live=dictionaryEntry(db,w.es);
+   return w.u==null?live?.id!==w.id||live.ru!==w.ru:live&&live.ru!==w.ru
+  });
+  if(changed){
+   if(!deck.i&&!deck.back)return startWarmup();
+   go('cards');notify('Словарь обновился на другом устройстве');return
+  }
  }
  if(screen==='flash'&&deck.kind==='loop'){
   const available=pools()[deck.source].items;
@@ -840,7 +901,7 @@ if(reminders&&uiVersion('8.0')){
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){flushSol();return}
  usage?.activity();
- if(loaded&&db.last!==today()){rollover(db);if(screen==='home'||screen==='chart')render()}
+ if(loaded&&db.last!==today()){rollover(db);if(screen==='home'||screen==='chart'||screen==='anti')render()}
  resumeSol()
 });
 beginSol();

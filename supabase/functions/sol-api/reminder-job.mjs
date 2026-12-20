@@ -12,6 +12,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // authorizes the evening worker (or vice versa), even with a forged body.
 export const reminderWorker=options=>worker(options,'reminder');
 export const wordWorker=options=>worker(options,'word');
+export const comebackWorker=options=>worker(options,'comeback');
 
 function worker({rpc,token,botId,origin,words,transport=fetch,sleep=pause,now=Date.now},channel){
  const queue=(name,args)=>rpc('sol_'+channel+'_'+name+'_v1',args);
@@ -37,7 +38,7 @@ function worker({rpc,token,botId,origin,words,transport=fetch,sleep=pause,now=Da
     if(!batch.length)break;
     const results=await Promise.all(batch.map(async row=>{
      const card=channel==='word'?(words?await words.prepare(row.chatId,row):dailyCard(row)):null;
-     const outcome=await sender.send(row.chatId,card);
+     const outcome=channel==='comeback'?await sender.sendComeback(row.chatId):await sender.send(row.chatId,card);
      return {attempt:row.attempt,status:outcome.status,delay:outcome.retryAfter??null,
       ...(card?{cardId:card.id}:{})}
     }));

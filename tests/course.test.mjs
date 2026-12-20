@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url), __dirname=fileURLToPath(new URL('.',import.meta.url));
 const fs =require("fs"),assert=require("assert/strict")
 const path=require("node:path").join(__dirname,"../web/")
-const source=['config','vocab','modules','sets','phrases','ui','study','lessons','examples','achievements','merge','sync','launch','reminders','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
+const source=['config','vocab','modules','sets','phrases','ui','study','lessons','examples','achievements','antiawards','merge','sync','launch','reminders','app'].map(n=>fs.readFileSync(path+n+'.js','utf8')).join('\n;')
 const recordMap=new Map()
 const dom={}
 const doc={getElementById(name){return this.querySelector('#'+name)},events:{},addEventListener(k,fn){this.events[k]=fn},querySelector(s){return dom[s] ||= {classList:{add(){},remove(){},toggle(){}},insertAdjacentHTML(){},close(){this.open=false},showModal(){this.open=true},set innerHTML(v){assert(!v.includes('undefined')&&!v.includes('NaN'));this.val=v}}}}
@@ -332,3 +332,106 @@ assert.equal(screen,'daily')
 assert(!task)
 assert.equal(db.lex.length,0)
 `,'?word=m1-214&practice=1&practice=1')
+
+scenario('Anti-awards are private progress cues, never deduct XP, and disappear after a study reset',`
+const html=()=>document.getElementById('app').val
+act('chart');assert(html().includes('data-do="anti"'))
+act('anti');assert.equal(screen,'anti');assert(html().includes('Антиачивки'))
+assert(!html().includes('data-do="recover:'))
+const paused=fresh(false)
+paused.xp=100;paused.history[today()-3]=100;paused.quiz[4]=1
+for(const w of course[0].words.slice(0,10))record(paused,w,1,'u0')
+record(paused,{es:'la bicicleta azul',ru:'синий велосипед',manual:true},2)
+applyState(paused)
+const before=JSON.stringify(db)
+for(const id of ['siesta','retake','manana'])assert(html().includes('data-do="recover:'+id+'"'))
+assert(!html().includes('data-do="recover:vacation"'))
+act('chartback');assert.equal(screen,'chart')
+act('awards');assert.equal(achievements(db).length,30);assert(unlocked.has('xp-100'))
+act('chartback');act('anti');assert.equal(JSON.stringify(db),before)
+act('chartback');act('settings');act('ask:fresh');act('init:fresh')
+assert(!antiAchievements(db).some(a=>a.active))
+assert.equal(db.lex.length,1);assert.equal(db.lex[0].es,'la bicicleta azul')
+act('chart');act('anti');assert(!html().includes('data-do="recover:'))
+`)
+
+scenario('Retake appears only after a completed failed quiz and opens the exact module that needs work',`
+const canRetake=()=>antiAchievements(db).find(a=>a.id==='retake').active
+const takeQuiz=n=>{
+ for(const [i,q] of course[unit].quiz.entries()){
+  act('answer:'+(i<n?q.correct:(q.correct+1)%q.choices.length));act('next')
+ }
+ assert.equal(screen,'summary')
+}
+act('book');act('unit:4');act('quiz')
+assert(!canRetake())
+takeQuiz(0);assert(canRetake());assert.equal(db.xp,0)
+act('book');act('unit:0');act('chart');act('anti');act('recover:retake')
+assert.equal(unit,4);assert.equal(screen,'quiz')
+takeQuiz(2);assert(!canRetake());assert.equal(db.xp,10)
+act('quiz');takeQuiz(0);assert.equal(db.quiz[4],2);assert(!canRetake())
+`)
+
+scenario('One rated card clears a practice break, including after a week away',`
+for(const [age,id] of [[3,'siesta'],[8,'vacation']]){
+ const state=fresh(false);state.xp=30;state.history[today()-age]=30
+ applyState(state);act('chart');act('anti')
+ act('recover:'+id);assert.equal(screen,'flash');assert.equal(deck.kind,'loop')
+ act('stop');assert.equal(screen,'anti');assert.equal(db.xp,30)
+ assert(antiAchievements(db).some(a=>a.active&&a.id===id))
+ act('recover:'+id);act('flip');act('rate:2');act('stop');act('quit')
+ assert.equal(screen,'anti');assert.equal(db.xp,32)
+ assert(!antiAchievements(db).some(a=>a.active))
+ assert(!document.getElementById('app').val.includes('data-do="recover:'))
+}
+`)
+
+scenario('Mañana drills only the review queue and disappears when fewer than ten entries remain',`
+for(const [i,w] of course[0].words.slice(0,12).entries())record(db,w,i<10?1:i===10?2:0,'u0')
+act('chart');act('anti');act('recover:manana')
+assert.equal(screen,'flash');assert.equal(deck.kind,'loop')
+assert.equal(deck.pool.length,10);assert(deck.pool.every(w=>w.status===1))
+act('flip');act('rate:2');act('stop');act('quit')
+assert.equal(screen,'anti');assert.equal(db.lex.filter(w=>w.status===1).length,9)
+assert(!document.getElementById('app').val.includes('data-do="recover:manana"'))
+`)
+
+scenario('Draft recovery opens the most complete partial lesson and clears after finishing it',`
+for(const [u,k,n] of [[1,0,1],[0,0,2],[2,4,4]]){
+ for(const w of course[u].sets[k].words.slice(0,n))markStudy(db,w,2,true)
+}
+act('chart');act('anti');act('recover:drafts')
+assert.equal(screen,'flash');assert.equal(unit,2);assert.equal(deck.k,4)
+act('deckback');assert.equal(screen,'anti')
+act('recover:drafts')
+for(let i=0;i<5&&screen==='flash';i++){act('flip');act('rate:2')}
+assert.equal(packCount(db,2,4),5)
+assert(!antiAchievements(db).some(a=>a.active))
+assert.equal(packCount(db,1,0),1);assert.equal(packCount(db,0,0),2)
+`)
+
+scenario('Comeback opens five alternating cards once, with ordinary XP and no automatic lesson completion',`
+assert.equal(screen,'flash');assert.equal(deck.kind,'warmup');
+assert.equal(deck.list.length,5);assert.equal(new Set(deck.list.map(c=>clean(c.w.es))).size,5)
+assert.equal(db.xp,0);assert.equal(db.lex.length,0)
+for(let i=0;i<5;i++){
+ assert.equal(deck.i,i);assert.equal(deck.card.reverse,i%2===1)
+ act('flip');act('rate:2')
+}
+assert.equal(screen,'summary');assert.equal(db.xp,10);assert.equal(db.lex.length,5)
+assert.deepEqual(db.seen,{})
+act('home');applyState(db);assert.equal(screen,'home')
+`,'?warmup=1')
+
+scenario('Comeback prioritizes the review queue, respects custom words and never restores a deleted entry',`
+for(let i=0;i<8;i++)record(db,{es:'propia '+i,ru:'свой перевод '+i,manual:true},i===7?1:2)
+startWarmup();assert.equal(deck.card.w.es,'propia 7');assert.equal(deck.card.w.ru,'свой перевод 7')
+assert(deck.list.every(c=>c.w.manual))
+const remote=structuredClone(db);remote.lex=remote.lex.filter(w=>w.es!=='propia 7')
+applyState(remote);assert(!deck.list.some(c=>c.w.es==='propia 7'));assert.equal(db.lex.length,7)
+act('deckback');assert.equal(screen,'home')
+`,'?warmup=1')
+
+scenario('An ambiguous warmup link stays on the home screen',`
+assert.equal(screen,'home');assert.equal(db.xp,0)
+`,'?warmup=1&warmup=1')

@@ -2,7 +2,7 @@ import {achievements, awardGroups} from './progress.mjs';
 import {validState} from './validate.mjs';
 import {botCommands} from './commands.mjs';
 import {formatStats} from './stats.mjs';
-import {dailyPayload} from './telegram-send.mjs';
+import {dailyPayload,comebackPayload} from './telegram-send.mjs';
 import {dailyCard} from './daily-word.mjs';
 
 // A distinct, deterministic secret lets the deployment and CLI agree without
@@ -31,6 +31,7 @@ const testHelp = [
  'Проверка сообщений',
  '/test_word — Слово дня на ближайшие 10:00',
  '/test_reminder — Напоминание о занятии в 19:00',
+ '/test_return — Разминка после перерыва в 15:00',
  'Проверка не влияет на расписание.'
 ].join('\n');
 const statsHelp='/stats — Использование Sol за 30 дней\n/stats 1d — Сегодня\n/stats 7d — За неделю';
@@ -101,7 +102,7 @@ export function webhook(origin,secret,readProfile,preview,bindPreview,stats,word
    return Response.json({method:'sendMessage',chat_id:message.chat.id,
     text:'Ссылка недоступна. Если доступ уже подключён, отправь /help.'})
   }
-  const test=/^\/test_(word|reminder)(?:@Sol_bot_app)?$/i.exec(message.text.trim());
+  const test=/^\/test_(word|reminder|return)(?:@Sol_bot_app)?$/i.exec(message.text.trim());
   let privateHelp=false;
   if(test||command==='/help'){
    const word=command==='/test_word';
@@ -113,7 +114,7 @@ export function webhook(origin,secret,readProfile,preview,bindPreview,stats,word
     if(access?.authorized!==true)return new Response(null,{status:204});
     try{
      const card=word?(words?await words.prepare(message.chat.id,access):dailyCard(access)):null;
-     const payload=dailyPayload(message.chat.id,origin,card);
+     const payload=command==='/test_return'?comebackPayload(message.chat.id,origin):dailyPayload(message.chat.id,origin,card);
      if(!payload)throw Error();
      return Response.json({method:'sendMessage',...payload})
     }catch{
@@ -128,7 +129,7 @@ export function webhook(origin,secret,readProfile,preview,bindPreview,stats,word
    '/help':privateHelp?[help,testHelp,stats&&statsHelp].filter(Boolean).join('\n\n'):help,
    '/privacy':[
     'Sol хранит прогресс и словарь под ключом профиля. Копия остаётся на устройстве. Имя используется для приветствия.',
-    'Для «Слова дня» в 10:00 и напоминания в 19:00 Sol хранит номер личного чата и часовой пояс. В «Прогресс → Настройки» можно отключить вечернее напоминание. Чтобы прекратить все сообщения, заблокируй бота в Telegram.',
+    'Для «Слова дня» в 10:00 и напоминаний Sol хранит номер личного чата, часовой пояс и время следующей отправки. Напоминания приходят в 19:00 ежедневно и один раз в 15:00 после 48 часов без входа в Sol. Оба напоминания можно отключить в разделе «Прогресс → Настройки». Чтобы прекратить все сообщения, заблокируй бота в Telegram.',
     'Чтобы улучшать Sol, мы считаем запуски и действия в разделах приложения. Владелец видит число действий за выбранный период по постоянному случайному коду. Эти счётчики хранятся до 90 дней. В отчёт не попадают имена, Telegram ID, личные слова, ответы и время посещений.',
     'Сброс занятий доступен в настройках прогресса. Свои слова можно удалить в словаре.'
    ].join('\n\n')

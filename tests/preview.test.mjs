@@ -7,7 +7,7 @@ import {createTelegramSender} from '../supabase/functions/sol-api/telegram-send.
 
 const origin='https://sol.example',secret='s'.repeat(48);
 const owner=5550000111,other=5550000222;
-const commands=['/test_word','/test_reminder'];
+const commands=['/test_word','/test_reminder','/test_return'];
 
 function incoming(text,id=owner,overrides={},key=secret){
  return new Request('https://api.example/telegram',{method:'POST',
@@ -28,7 +28,7 @@ function fixture(){
 
 // Exercise the real scheduled sender with a fake Bot API. Only the webhook
 // response carries "method"; the complete Telegram payload must be identical.
-async function scheduled(word){
+async function scheduled(word,comeback){
  const botId=12345678,requests=[];
  const sender=createTelegramSender({origin,botId,token:botId+':'+'x'.repeat(32),
   async transport(url,{body}){
@@ -37,17 +37,17 @@ async function scheduled(word){
    return Response.json({ok:true,result:{message_id:7,chat:{id:owner}}})
   }});
  assert.equal(await sender.check(),'ok');
- assert.deepEqual(await sender.send(owner,word),{status:'sent'});
+ assert.deepEqual(comeback?await sender.sendComeback(owner):await sender.send(owner,word),{status:'sent'});
  assert.equal(requests.length,1);
  return {method:'sendMessage',...requests[0]}
 }
 
-test('Both private previews match the scheduled output and reuse the same unmodified word context',async()=>{
+test('Private previews match all scheduled messages and reuse the same unmodified word context',async()=>{
  const {handle,checks,reads,row}=fixture();
  const before=structuredClone(row);
  for(const cmd of commands){
   const morning=cmd==='/test_word';
-  const expected=await scheduled(morning?dailyCard(row):null);
+  const expected=await scheduled(morning?dailyCard(row):null,cmd==='/test_return');
   for(const name of [cmd,cmd+'@Sol_bot_app']){
    const response=await handle(incoming(name));
    assert.equal(response.status,200);
@@ -55,7 +55,7 @@ test('Both private previews match the scheduled output and reuse the same unmodi
   }
  }
  assert.deepEqual(row,before);
- assert.deepEqual(checks,[[owner,true],[owner,true],[owner,false],[owner,false]]);
+ assert.deepEqual(checks,[[owner,true],[owner,true],[owner,false],[owner,false],[owner,false],[owner,false]]);
  assert.deepEqual(reads,[]);
 });
 
@@ -99,7 +99,7 @@ test('Unauthorized senders cannot preview even when impersonating the owner by d
   assert.equal(response.status,204);
   assert.equal(await response.text(),'');
  }
- assert.deepEqual(checks,[[other,true],[other,false]]);
+ assert.deepEqual(checks,[[other,true],[other,false],[other,false]]);
  assert.deepEqual(reads,[]);
 });
 

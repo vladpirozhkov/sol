@@ -5,6 +5,12 @@ const reminder = [
   '¡Vamos! — Вперёд!'
 ].join('\n\n');
 
+const comeback = [
+  '¡Hola! ☀️ ¿Volvemos?',
+  'Давно не виделись в Sol. Пора немного потренироваться!',
+  'Начнём с пяти карточек? Попробуй перевести слова на русский и обратно на испанский.'
+].join('\n\n');
+
 // PostgreSQL can return bigint IDs as either a decimal string or a number.
 function privateId(value) {
   if (typeof value === 'string' && /^[1-9]\d{0,15}$/.test(value)) value = Number(value);
@@ -39,6 +45,15 @@ export function dailyPayload(chatId, origin, word) {
     chat_id: chat, text: word ? word.text : reminder,
     ...(word ? {parse_mode: 'HTML'} : {}),
     reply_markup: {inline_keyboard: [[button]]}
+  };
+}
+
+export function comebackPayload(chatId, origin) {
+  const chat = privateId(chatId), url = appUrl(origin);
+  if (!chat || !url) return null;
+  return {
+    chat_id: chat, text: comeback,
+    reply_markup: {inline_keyboard: [[{text: '¡Vamos!', web_app: {url: url + '?warmup=1'}}]]}
   };
 }
 
@@ -79,9 +94,10 @@ export function createTelegramSender({token, botId, origin, transport = fetch}) 
     return 'ok';
   }
 
-  async function send(chatId, word) {
-    const payload = verified && dailyPayload(chatId, url, word);
-    if (!payload) return {status: 'rejected'};
+  const send = (chatId, word) => deliver(dailyPayload(chatId, url, word));
+  const sendComeback = chatId => deliver(comebackPayload(chatId, url));
+  async function deliver(payload) {
+    if (!verified || !payload) return {status: 'rejected'};
     const chat = payload.chat_id;
     const {result, code, description, delay} = await call('sendMessage', payload);
     if (Number.isSafeInteger(result?.message_id) && result.message_id > 0 &&
@@ -110,5 +126,5 @@ export function createTelegramSender({token, botId, origin, transport = fetch}) 
     return !!result;
   }
 
-  return {check, send, showPractice};
+  return {check, send, sendComeback, showPractice};
 }
