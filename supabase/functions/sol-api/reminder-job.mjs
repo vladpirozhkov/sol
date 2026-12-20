@@ -13,7 +13,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export const reminderWorker=options=>worker(options,'reminder');
 export const wordWorker=options=>worker(options,'word');
 
-function worker({rpc,token,botId,origin,transport=fetch,sleep=pause,now=Date.now},channel){
+function worker({rpc,token,botId,origin,words,transport=fetch,sleep=pause,now=Date.now},channel){
  const queue=(name,args)=>rpc('sol_'+channel+'_'+name+'_v1',args);
  return async request=>{
   const ticket=request.headers.get('x-sol-job')||'';
@@ -36,7 +36,7 @@ function worker({rpc,token,botId,origin,transport=fetch,sleep=pause,now=Date.now
     const batch=await queue('claim',{});
     if(!batch.length)break;
     const results=await Promise.all(batch.map(async row=>{
-     const card=channel==='word'?dailyCard(row):null;
+     const card=channel==='word'?(words?await words.prepare(row.chatId,row):dailyCard(row)):null;
      const outcome=await sender.send(row.chatId,card);
      return {attempt:row.attempt,status:outcome.status,delay:outcome.retryAfter??null,
       ...(card?{cardId:card.id}:{})}

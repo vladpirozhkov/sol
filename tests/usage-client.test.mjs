@@ -128,3 +128,12 @@ test('Activity hooks count feature use without content, lesson identifiers, answ
    phrase_start:2,hint:1,phrase_finish:1,quiz_start:1,quiz_finish:1,placement_start:1,placement_finish:1,awards:1}
  ]);
 });
+
+test('A direct daily sentence launch counts one start after sync, without the word or answer',()=>{
+ const {usage,requests}=client();
+ for(const status of ['offline','pending','synced','synced'])usage.onSync(status,true,true);
+ usage.count('phrase_finish');usage.flush();
+ assert.deepEqual(requests.map(r=>r.data.counts),[
+  {launch:1,session:1,word_open:1,phrase_start:1},{phrase_finish:1}
+ ]);
+});

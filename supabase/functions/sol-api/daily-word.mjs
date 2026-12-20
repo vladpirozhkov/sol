@@ -4,6 +4,7 @@ import {cards} from './daily-cards.mjs';
 const kinds=['verb','noun','adj','phrase'];
 const key=es=>es.normalize('NFC').toLowerCase().replace(/[¿¡?!.,…]/g,'').trim();
 const byId=new Map(cards.map(w=>[w.id,w]));
+export const dailyWordById=id=>byId.get(id);
 const start=Date.UTC(2026,11,19);
 const dayLength=86400000;
 
@@ -35,18 +36,20 @@ export function chooseWord({day,progress={},recent=[]}){
 }
 
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export function formatWord(w){
+export function formatWord(w,saved=false){
  const hint=w.hints?'\nPresente · '+escape(w.hints):'';
  return [
   '☀️ <b>Palabra del día — Слово дня</b>',
   '🇪🇸 <b>'+escape(w.es)+'</b> — '+escape(w.ru)+hint,
   '💬 <b>Ejemplo — Пример</b>\n<i>'+escape(w.ex)+'</i>\n'+escape(w.tr),
   '🧠 <b>Practica — Практика</b>\nСкажи по-испански и открой ответ для проверки.\n'+escape(w.task)+'\n<tg-spoiler>'+escape(w.answer)+'</tg-spoiler>',
-  '¿Seguimos? Продолжим изучать испанский в Sol!'
+  saved?'Слово уже в твоём словаре. Повтори его — составь с ним предложение в Sol!':
+   '¿Seguimos? Продолжим изучать испанский в Sol!'
  ].join('\n\n')
 }
 
-export function dailyCard(row){
+export function dailyCard(row,known){
  const card=chooseWord(row);
- return {id:card.id,text:formatWord(card)}
+ const saved=known?.(card)===true;
+ return {id:card.id,text:formatWord(card,saved),saved}
 }

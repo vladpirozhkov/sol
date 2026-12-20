@@ -21,17 +21,24 @@ function appUrl(origin) {
   return null;
 }
 
+const dailyId = /^m[0-9]-(?:0|[1-9][0-9]{0,2})$/;
+function practiceButton(url, id) {
+  return {text: 'Составить предложение', web_app: {url: url + '?word=' + id + '&practice=1'}};
+}
+
 // The scheduled sender and private Telegram previews share the entire payload.
 // The destination always belongs to the configured site.
 export function dailyPayload(chatId, origin, word) {
   const chat = privateId(chatId), url = appUrl(origin);
   if (!chat || !url) return null;
-  if (word && (!/^m[0-9]-[0-9]{1,3}$/.test(word.id) || !word.text || word.text.length > 4096)) return null;
-  const destination = word ? url + '?word=' + word.id : url;
+  if (word && (!dailyId.test(word.id) || !word.text || word.text.length > 4096)) return null;
+  const button = !word ? {text: '¡Vamos!', web_app: {url}} :
+    word.saved ? practiceButton(url, word.id) :
+    {text: '+ добавить в словарь', callback_data: 'save_word:' + word.id};
   return {
     chat_id: chat, text: word ? word.text : reminder,
     ...(word ? {parse_mode: 'HTML'} : {}),
-    reply_markup: {inline_keyboard: [[{text: '¡Vamos!', web_app: {url: destination}}]]}
+    reply_markup: {inline_keyboard: [[button]]}
   };
 }
 
@@ -91,5 +98,17 @@ export function createTelegramSender({token, botId, origin, transport = fetch}) 
     return {status: 'unknown'};
   }
 
-  return {check, send};
+  // Only for authenticated callbacks on this bot's own private messages.
+  async function showPractice(chatId, messageId, id) {
+    if (!bot || !secret.startsWith(bot + ':') || !/^\d+:[A-Za-z0-9_-]{20,}$/.test(secret) ||
+        !url || !privateId(chatId) || !Number.isSafeInteger(messageId) || messageId <= 0 ||
+        !dailyId.test(id)) return false;
+    const {result} = await call('editMessageReplyMarkup', {
+      chat_id: chatId, message_id: messageId,
+      reply_markup: {inline_keyboard: [[practiceButton(url, id)]]}
+    });
+    return !!result;
+  }
+
+  return {check, send, showPractice};
 }

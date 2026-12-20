@@ -116,8 +116,27 @@ test('Morning sends one matching web_app card per recipient using only database 
   assert.equal(w.unit,m.chat_id-100);
   assert.equal(m.text,formatWord(w));
   assert.equal(m.parse_mode,'HTML');
-  assert.deepEqual(m.reply_markup,{inline_keyboard:[[{text:'¡Vamos!',web_app:{url:'https://sol.example/?word='+w.id}}]]});
+  assert.deepEqual(m.reply_markup,{inline_keyboard:[[{text:'+ добавить в словарь',callback_data:'save_word:'+w.id}]]});
  }
  assert.equal((await x.word(x.request())).status,403);
  assert.equal(x.messages.length,4);
+});
+
+test('Every practice link has a third translated sentence and can be solved even with repeated words',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const code=['vocab','modules','sets','phrases','study','examples'].map(n=>
+  readFileSync(new URL('../web/'+n+'.js',import.meta.url),'utf8')).join('\n;');
+ const {byId,dailyPhraseTask,checkPhrase,helpPhrase}=new Function(code+
+  '\nreturn {byId,dailyPhraseTask,checkPhrase,helpPhrase}')();
+ for(const w of cards){
+  const task=dailyPhraseTask(byId.get(w.id));
+  assert(task.daily&&task.p.es&&task.p.ru,w.id);
+  assert(![w.answer,w.ex].includes(task.p.es),w.id);
+  assert(![w.tr,w.task].includes(task.p.ru),w.id);
+  assert(task.solution.length>=2,w.id);
+  assert.notDeepEqual(task.bank,task.solution,w.id);
+  for(let i=0;i<task.solution.length;i++)helpPhrase(task);
+  assert.equal(new Set(task.selected).size,task.solution.length,w.id);
+  assert(checkPhrase(task),w.id)
+ }
 });

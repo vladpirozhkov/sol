@@ -42,9 +42,11 @@ async function main(){
   if(!/^[A-Za-z0-9_-]{32,256}$/.test(secret))throw Error('Неверный формат SOL_WEBHOOK_SECRET.');
   const current=await call('getWebhookInfo');
   if(current.url&&current.url!==hook)throw Error('У бота уже подключён другой webhook. Ничего не изменено.');
-  await call('setWebhook',{url:hook,secret_token:secret,allowed_updates:['message']});
+  await call('setWebhook',{url:hook,secret_token:secret,allowed_updates:['message','callback_query']});
   if(!onlyHook)await setPrivateCommands(call);
-  if((await call('getWebhookInfo')).url!==hook)throw Error('Проверь webhook в Telegram.');
+  const saved=await call('getWebhookInfo');
+  if(saved.url!==hook||!['message','callback_query'].every(type=>saved.allowed_updates?.includes(type)))
+   throw Error('Проверь webhook в Telegram.');
  }
  if(onlyHook){console.log('Обработчик команд @'+me.username+' подключён.');return}
  const target=WEB_ORIGIN+'/';

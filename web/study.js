@@ -147,11 +147,21 @@ function drawLoop(session){
 }
 function wordsOf(s){return clean(s).split(' ')}
 function phraseTask(u,i){
- const p=course[u].phrases[i],solution=wordsOf(p.es),variants=[p.es,...(p.alts||[])];
  const decoys=Math.min(2,level(u)+Math.floor(i/3));
- let bank=shuffle(solution.concat(p.extra.slice(0,decoys)));
+ return {u,i,...buildPhrase(course[u].phrases[i],decoys)}
+}
+function dailyPhraseTask(w){
+ // Telegram uses the first example and the shorter of the other two.
+ // Keep the remaining sentence for the exercise, including repeated tokens.
+ const [es,ru]=extraExamples[w.id].slice().sort(([a],[b])=>
+  wordsOf(a).length-wordsOf(b).length||a.length-b.length).at(-1);
+ return {daily:true,...buildPhrase({es,ru})}
+}
+function buildPhrase(p,decoys=0){
+ const solution=wordsOf(p.es),variants=[p.es,...(p.alts||[])];
+ const bank=shuffle(decoys?solution.concat(p.extra.slice(0,decoys)):solution);
  if(!decoys&&variants.some(s=>same(s,bank.join(' '))))bank.push(bank.shift());
- return {u,i,p,solution,variants,bank,decoys,selected:[],wrong:false,hints:0,mistakes:0,correct:'',added:0}
+ return {p,solution,variants,bank,decoys,selected:[],wrong:false,hints:0,mistakes:0,correct:'',added:0}
 }
 function checkPhrase(t){
  const answer=t.selected.map(i=>t.bank[i]).join(' ');

@@ -11,7 +11,7 @@ const sync=solSync({
  onState:applyState,onStatus(status){
   syncStatus(status);
   reminders?.onSync(status);
-  usage?.onSync(status,!!dailyWord)
+  usage?.onSync(status,!!dailyWord,!!practiceLink)
  }
 });
 // A Telegram button can select a public course card, never a profile or a saved word.
@@ -20,6 +20,7 @@ function linkedWord(search){
  if(ids.length===1&&/^m[0-9]-(0|[1-9][0-9]{0,2})$/.test(ids[0]))return byId.get(ids[0])
 }
 const dailyWord=linkedWord(location.search);
+const practiceLink=dailyWord&&new URLSearchParams(location.search).getAll('practice').join(',')==='1';
 let screen=dailyWord?'daily':'home',unit=current(db),from='home',cardsFilter=-1,dictFilter=0,query='',toastTimer;
 let detailExit='dict';
 let awardGroup=0,unlocked=new Set(),dictPage=0,dictScroll=0,chartScroll=0;
@@ -349,7 +350,8 @@ function wordDetails(w,action=''){
 }
 function daily(){
  const w=dailyWord,saved=dictionaryEntry(db,w.es);
- const action=saved?btn('detail:'+saved.id,ico('check',19)+'В словаре'+ico('next',17),'secondary wide'):
+ const action=saved?btn('practiceDaily',ico('talk',19)+'Составить предложение','primary wide')+
+  btn('detail:'+saved.id,ico('check',19)+'В словаре'+ico('next',17),'secondary wide'):
   btn('saveDaily',ico('plus',19)+'Добавить в словарь','primary wide');
  return main(backLine('Слово дня','home')+
   plate(line(tag(ico('sun',17)+'Модуль '+w.u,'leveltag'),iconBtn('hearDaily','sound','Прослушать'))+
@@ -500,27 +502,39 @@ function newPhrase(i=0){
  usage?.count('phrase_start');
  task=phraseTask(unit,i);task.gain=i?(taskGain||0):0;go('sentence')
 }
+function startDailyPractice(){
+ if(screen!=='daily'||!dailyWord)return;
+ task=dailyPhraseTask(dailyWord);phraseExit='daily';go('sentence')
+}
 let taskGain=0;
 function sentence(){
  const t=task,full=t.selected.length===t.solution.length;
- const token=(text,first=false)=>first||/^(ana|pablo|daniel|barcelona|sara|berlín|lima|cuba|argentina|sevilla|españa|madrid)$/.test(text)?text[0].toUpperCase()+text.slice(1):text;
+ const capitals=new Set(t.p.es.split(/\s+/).slice(1).filter(s=>/^[¿¡«"]?\p{Lu}/u.test(s)).map(clean));
+ const token=(text,first=false)=>esc(first||capitals.has(text)||/^(ana|pablo|daniel|barcelona|sara|berlín|lima|cuba|argentina|sevilla|españa|madrid)$/.test(text)?text[0].toUpperCase()+text.slice(1):text);
  const picked=t.selected.map((j,i)=>btn('drop:'+i,token(t.bank[j],i===0),'token picked',t.correct?'disabled':'')).join('');
  const pieces=t.bank.map((w,j)=>btn('pick:'+j,token(w),'token '+(t.selected.includes(j)?'gone':''),t.selected.includes(j)||t.correct||full?'disabled':'')).join('');
  const info=['Все слова пригодятся','1 лишнее слово','2 лишних слова'][t.decoys];
- return main(backLine('Составь фразу','phraseback')+turns(t.i+1,6)+
- plate(line(tag('Модуль '+unit),'<small>'+info+'</small>')+
- '<h2>'+t.p.ru+'</h2><div class="tray '+(t.correct?'correct':'')+'">'+(picked||'<span>Нажимай на слова по порядку</span>')+'</div>'+
+ const header=t.daily?backLine('Составь предложение','phraseback'):
+  backLine('Составь фразу','phraseback')+turns(t.i+1,6);
+ const prompt=t.daily?line('<span><b lang="es">'+esc(dailyWord.es)+'</b> — '+esc(dailyWord.ru)+'</span>',
+  iconBtn('hearDaily','sound','Прослушать слово дня'),'dailyPrompt'):
+  line(tag('Модуль '+unit),'<small>'+info+'</small>');
+ const next=t.daily?'К слову дня':t.i===5?'Результат':'Дальше';
+ return main(header+plate(prompt+
+ '<h2>'+esc(t.p.ru)+'</h2><div class="tray '+(t.correct?'correct':'')+'">'+(picked||'<span>Нажимай на слова по порядку</span>')+'</div>'+
  (!t.correct?line(btn('hint',ico('bulb',18)+'Подсказать','link'),btn('clear',ico('reset',17)+'Очистить','link',t.selected.length?'':'disabled'),'tools')+'<div class="bank">'+pieces+'</div>':
  '<div class="feedback good">'+line('<b>Верно! '+(t.added?'+'+t.added+' XP':'')+'</b>',iconBtn('listenphrase','sound','Прослушать фразу'))+'<p>'+esc(t.correct)+'</p></div>')+
- (t.wrong?'<div class="feedback bad" role="status"><b>Попробуй ещё раз</b><p>Нажми на слово в ответе, чтобы вернуть его вниз.</p>'+(t.mistakes>=2?'<p>Образец · '+t.p.es+'</p>':'')+'</div>':''),'phrasebox')+
- '<div class="controls">'+(t.correct?btn('nextphrase',t.i===5?'Результат':'Дальше'):btn('verify','Проверить','primary',full?'':'disabled'))+'</div>','narrow activity')
+ (t.wrong?'<div class="feedback bad" role="status"><b>Попробуй ещё раз</b><p>Нажми на слово в ответе, чтобы вернуть его вниз.</p>'+(t.mistakes>=2?'<p>Образец · '+esc(t.p.es)+'</p>':'')+'</div>':''),'phrasebox')+
+ '<div class="controls">'+(t.correct?btn('nextphrase',next):btn('verify','Проверить','primary',full?'':'disabled'))+'</div>',t.daily?'narrow activity dailyPractice':'narrow activity')
 }
 function verify(){
  if(task.selected.length!==task.solution.length||task.correct)return;
  if(checkPhrase(task)){
   usage?.count('phrase_finish');
-  const key=unit+'-'+task.i;
-  db.solved[key]=true;task.added=credit(db,'phrase:'+key,5);taskGain+=task.added;save()
+  if(!task.daily){
+   const key=unit+'-'+task.i;
+   db.solved[key]=true;task.added=credit(db,'phrase:'+key,5);taskGain+=task.added;save()
+  }
  }
  render()
 }
@@ -682,6 +696,7 @@ function act(action){
  case 'page':dictPage=n;render();break;
  case 'hearDaily':speak(dailyWord.es);break;
  case 'saveDaily':saveDaily();break;
+ case 'practiceDaily':usage?.count('phrase_start');startDailyPractice();break;
  case 'dictback':go(detailExit);$('.view').scrollTop=dictScroll;break;
  case 'detail':detailExit=screen==='daily'?'daily':'dict';dictScroll=$('.view').scrollTop;selectedWord=p;go('detail');break;
  case 'addexample':{
@@ -726,7 +741,8 @@ function act(action){
  case 'listenphrase':speak(task.correct);break;
  case 'verify':verify();break;
  case 'nextphrase':if(task.correct){
-  if(task.i<5)newPhrase(task.i+1);
+  if(task.daily)go('daily');
+  else if(task.i<5)newPhrase(task.i+1);
   else finish('Все фразы собраны!','Готово 6 предложений из модуля «'+course[unit].title+'».',taskGain,['quiz','Проверь себя'],['unitpage','К модулю'])
  }break;
  case 'quiz':usage?.count('quiz_start');quiz={i:0,sel:null,score:0,gain:0,added:0};go('quiz');break;
@@ -774,7 +790,9 @@ function applyState(next){
  db=initStudy(next);
  rollover(db);rememberBests(db);trackAwards(false);
  if(!loaded){
-  unit=current(db);loaded=true;render();return
+  unit=current(db);loaded=true;
+  if(practiceLink)startDailyPractice();else render();
+  return
  }
  if(db.resetId!==old.resetId){go('home');return}
  if(screen==='edit'&&!editId)return;

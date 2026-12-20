@@ -173,6 +173,7 @@ input::placeholder{color:#928474}
 .daily .worddetail h2{font-size:clamp(19px,5.5vw,23px)}
 .daily .wide{padding-inline:10px}
 .daily .secondary{background:var(--mint);color:#146f51}
+.daily .primary+.secondary{margin-top:12px}
 .daily .forms{margin-top:20px}
 .wide{margin-top:18px}
 .results{display:grid;gap:15px;margin-top:22px}
@@ -650,6 +651,21 @@ dialog p{margin-top:12px;color:var(--muted)}
 .worddetail .wordExample p:first-of-type{margin-top:0;font-size:18px}
 .wordExample{margin-top:18px}
 .wordExample+.wordExample{padding-top:16px;border-top:1px solid var(--border)}
+.dailyPrompt{font-size:18px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.dailyPrompt b{color:var(--red);font-size:21px}
+.dailyPractice .phrasebox h2{margin-block:0;font-size:clamp(20px,5.6vw,25px)}
+.dailyPractice .dailyPrompt,.dailyPractice .phrasebox h2{order:-2}
+.dailyPractice .feedback.bad{order:-1}
+.dailyPractice .backline{font-size:clamp(16px,4.7vw,19px)}
+.dailyPractice .controls{position:sticky;bottom:0;background:var(--bg);box-shadow:0 -7px 8px var(--bg);padding-bottom:calc(8px + var(--safe-bottom))}
+.dailyPractice{padding-bottom:0}
+@container (height < 725px){
+ .dailyPractice .phrasebox{gap:10px}
+ .dailyPractice .backline,.dailyPractice .controls{margin-block:7px}
+ .dailyPractice .tray{min-height:84px;padding:8px}
+ .dailyPractice .token{padding:7px 10px}
+ .dailyPractice .bank{row-gap:9px}
+}
 #wordform [hidden]{display:none}
 #wordform .sampleFields+.sampleFields{margin-top:16px;border-top:1px solid var(--border)}
 #wordform .sampleFields label{margin-top:12px}

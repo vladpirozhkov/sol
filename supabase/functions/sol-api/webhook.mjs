@@ -50,13 +50,15 @@ function progressText(command,row){
 }
 
 // Telegram executes the sendMessage returned in the webhook response.
-export function webhook(origin,secret,readProfile,preview,bindPreview,stats){
+export function webhook(origin,secret,readProfile,preview,bindPreview,stats,words){
  return async request=>{
   if(!secret||secret.length<32||!origin||request.method!=='POST'||
      request.headers.get('x-telegram-bot-api-secret-token')!==secret)return new Response(null,{status:403});
   if(Number(request.headers.get('content-length'))>65536)return new Response(null,{status:413});
-  let message;
-  try{message=(await request.json()).message}catch{return new Response(null,{status:400})}
+  let update;
+  try{update=await request.json()}catch{return new Response(null,{status:400})}
+  if(words&&update?.callback_query)return words.callback(update.callback_query);
+  const message=update?.message;
   if(!message||message.chat?.type!=='private'||!Number.isSafeInteger(message.chat.id)||message.chat.id<=0||
     message.from?.id!==message.chat.id||typeof message.text!=='string')return new Response(null,{status:204});
   const command=message.text.trim().split(/[\s@]/)[0].toLowerCase();
@@ -110,7 +112,8 @@ export function webhook(origin,secret,readProfile,preview,bindPreview,stats){
    if(test){
     if(access?.authorized!==true)return new Response(null,{status:204});
     try{
-     const payload=dailyPayload(message.chat.id,origin,word?dailyCard(access):null);
+     const card=word?(words?await words.prepare(message.chat.id,access):dailyCard(access)):null;
+     const payload=dailyPayload(message.chat.id,origin,card);
      if(!payload)throw Error();
      return Response.json({method:'sendMessage',...payload})
     }catch{

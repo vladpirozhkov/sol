@@ -48,12 +48,13 @@ function solUsage({raw,endpoint,fetcher=fetch,now=Date.now}){
  function count(name){
   if(verified&&events.has(name)){activity();increment(name)}
  }
- function onSync(status,openedWord=false){
+ function onSync(status,openedWord=false,openedPractice=false){
   if(status==='expired')return stop();
   if(stopped||verified||!raw||!endpoint||!['synced','nocache'].includes(status))return;
   verified=true;lastActivity=now();
   counts={launch:1,session:1};
   if(openedWord)counts.word_open=1;
+  if(openedPractice)counts.phrase_start=1;
   flush()
  }
  return {onSync,activity,count,flush}
