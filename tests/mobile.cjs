@@ -72,6 +72,11 @@ function boot(){
    await check('главная');
    await size(h,w);await check('поворот');await size(w,h);await check('возврат');
    await act('chart');await check('прогресс');await act('settings');await check('настройки');await act('close');
+   // On a fresh profile the only control is Back, above the read-only list.
+   await act('anti');await check('антиачивки',false);
+   const back=doc.querySelector('[data-do="chartback"]'),box=back.getBoundingClientRect();
+   if(!back.contains(doc.elementFromPoint(box.x+box.width/2,box.y+box.height/2)))throw Error('Назад перекрыта');
+   await act('chartback');
    if(doc.querySelector('[data-do="awards"]')){
     await act('awards');for(let i=0;i<5;i++){
      await act('awardgroup:'+i);await check('медали '+i);await click('[data-do^="award:"]');await check('медаль '+i);await act('close');
@@ -81,8 +86,8 @@ function boot(){
    await act('cards');await check('карточки');await act('test');await check('тест');await act('testback');await act('book');await check('курс');
    await act('unit:9');await check('модуль');await act('lessonpage:1');await check('колоды');
    await act('topic:4');await check('состав колоды');await act('set:28');await check('урок');await act('deckback');await act('unitpage');
-   await act('lessontab:1');await check('слова модуля');await act('lessonpage:2');await act('inspect:20');await check('новое слово');await act('deckback');
-   await act('lessonpage:0');await act('inspect:1');await check('глагол');await act('example:1');await check('второй пример');await act('short:1');await check('кратко');await act('short:0');await act('deckback');
+   await act('lessontab:1');await check('слова модуля');await act('lessonpage:1');await act('lessonpage:2');await act('inspect:20');await check('новое слово');await act('deckback');
+   await act('lessonpage:1');await act('lessonpage:0');await act('inspect:1');await check('глагол');await act('example:1');await check('второй пример');await act('short:1');await check('кратко');await act('short:0');await act('deckback');
    await act('lessontab:0');await act('topic:0');await act('topicpage:1');await check('остальные уроки');await act('topicpage:0');await act('set:0');await check('слово');await act('flip');await check('перевод');await act('deckback');await act('unitpage');
    await act('phrases:9');await check('фраза');await act('phraseback');await act('quiz');await check('опрос');await act('answer:0');await check('ответ');
    await act('unitpage');await act('unitback');await act('dict');await check('словарь');await act('new');await check('форма');
@@ -93,6 +98,9 @@ function boot(){
    doc.body.append(input);
    await check('XP');await act('cards');await check('полная колода');await act('dict');await check('полный словарь');
    await click('[data-do^="detail:"]');await check('длинное слово');await act('remove');await check('удаление');await act('close');await act('dictback');await act('home');
+   const warmup=doc.createElement('script');
+   warmup.textContent='startWarmup()';doc.body.append(warmup);
+   await check('разминка');await act('flip');await check('разминка с переводом');await act('deckback');
    if(mode==='safe'){await act('chart');await act('awards');await act('awardgroup:1')}
    else if(mode==='tg')await act('chart');
   }catch(e){errors.push(name+' '+e.message)}
