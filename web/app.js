@@ -77,7 +77,7 @@ function header(){
 }
 function goal(){
  const t=today(),data=Array.from({length:7},(_,i)=>t-6+i);
- return plate(line('<h2>'+(dayXP()>=30?'Цель достигнута!':'Цель на день')+'</h2>','<b class="xp">'+dayXP()+' / 30 XP</b>')+
+ return plate(line('<h2>'+(screen==='home'?'Опыт за сегодня':dayXP()>=30?'Цель достигнута!':'Цель на день')+'</h2>','<b class="xp">'+dayXP()+' / 30 XP</b>')+
  '<div class="track">'+bar(dayXP()/30)+ico('star',30)+'</div><div class="calendar">'+
  line('<b>Последние 7 дней</b>','<span>'+ico('fire',19)+dayCount(streak(db))+' подряд</span>')+
  '<div class="days">'+data.map(d=>'<div class="'+(d===t?'now':'')+'"><span title="'+(db.history[d]||0)+' XP" class="'+(db.history[d]?'met':'')+'">'+(db.history[d]?ico('check',20):'·')+'</span>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][(d+3)%7]+'</div>').join('')+'</div></div>','goal')
@@ -86,13 +86,11 @@ function practice(a,art,title,subtitle){
  return btn(a,'<span class="illustration">'+sticker(art)+'</span>'+desc(title,subtitle)+ico('next',20),'practice '+art)
 }
 function home(){
- const u=current(db),mo=course[u],ready=db.marks.length>0,queue=group(3).length;
- const hero='<div class="hero"><div class="fruit"></div><div class="copy"><b>'+(ready?'Моя колода':'Словарный тест')+'</b><strong>'+wordCount(ready?(queue||20):20)+'</strong>'+
- btn(ready?'learn:'+(queue?3:-1):'test',ico('play',17)+(ready?'Учить':'Начать'),'black')+'</div></div>';
+ const u=current(db),mo=course[u],hero=challengeHero();
  return main(heading('¡Hola'+(sync.name?', '+esc(Array.from(sync.name.trim().split(/\s+/)[0]).slice(0,14).join('')):'')+'!',tag('Испанский · A1','leveltag'))+
  (!inTelegram&&botURL?'<a class="tgJoin" href="'+botURL+'" rel="noreferrer">Открыть в Telegram и сохранять прогресс '+ico('next',17)+'</a>':'')+
  '<div class="overview">'+hero+goal()+'</div>'+
- section('Практика',db.marks.length&&group(1).length?btn('learn:1',ico('repeat',18)+'Повторить '+wordCount(group(1).length),'link'):'')+
+ section('Практика')+
  '<div class="practicegrid">'+practice('unit:'+u,'book',mo.title,'Модуль '+u+' · '+mo.ru)+practice('phrases:'+u,'talk','Составь фразу','Модуль '+u+' · '+countSolved(db,u)+' из 6')+practice('loop:0','loop','Без конца','Карточки · ES ⇄ RU')+'</div>','dashboard')
 }
 function book(){
@@ -232,12 +230,14 @@ function wordRow(w,action,n){
 }
 function cards(){
  const tested=db.marks.length>0;
+ const {done,total,finished}=challengeView(db);
  return main(heading('Карточки',btn('test',ico('test',18)+(db.attempt.length?'Продолжить тест':'Пройти тест'),'mini'))+
+ (total?row(finished?'challengeResult':'challenge',coin('trophy','rose'),'Ежедневный челлендж',finished?'Пройдено · Итоги':done?'Продолжить · '+done+' из '+total:wordCount(total)+' на сегодня'):'')+
  '<div class="practicegrid">'+practice('loop:0','loop','Без конца','Карточки · ES ⇄ RU')+practice('book','book','По урокам',deckCount(courseDecks)+' · '+lessonCount(courseLessons))+practice('phrases:'+current(db),'talk','Составь фразу','Изучаем предложения')+'</div>'+
- (tested?section('Моя колода',btn('learn:'+(cardsFilter===-1?(group(3).length?3:-1):cardsFilter),ico('play',14)+'Тренировать','mini',''+(group(cardsFilter).length?'':'disabled')))+
+ (tested?section('Слова из теста',btn('learn:'+(cardsFilter===-1?(group(3).length?3:-1):cardsFilter),ico('play',14)+'Тренировать','mini',''+(group(cardsFilter).length?'':'disabled')))+
  segment(['Все 20',...ratings.map((t,n)=>t+' '+group(n).length)],'filter',cardsFilter+1)+
  '<div class="glossary">'+(group(cardsFilter).map(w=>wordRow(w,'one:'+w.base,db.marks[w.base])).join('')||'<p class="empty">Здесь пока нет слов.</p>')+'</div>':
- section('Проверим словарный запас?')+'<p class="lede">Пройди тест из 20 слов, чтобы получить свою колоду. Можно выбрать вариант или ввести перевод.</p>'+btn('test',db.attempt.length?'Продолжить':'Начать тест')),'collection')
+ section('Проверим словарный запас?')+'<p class="lede">Пройди тест из 20 слов. Слова для повторения попадут в челлендж. Можно выбрать вариант или ввести перевод.</p>'+btn('test',db.attempt.length?'Продолжить':'Начать тест')),'collection')
 }
 function progress(){
  const cardsDone=Object.keys(db.seen).length;
@@ -434,9 +434,9 @@ function saveWord(form){
  if(existing?.origins.length&&!same(existing.es,data.es))return fail('Это слово уже встречалось в приложении. Для другого слова создай отдельную запись.');
  const old=JSON.stringify(db);
  if(existing){
-  if(!same(existing.es,data.es)){delete existing.forms;delete existing.accept}
+  if(!same(existing.es,data.es)){delete existing.review;delete existing.forms;delete existing.accept}
   delete existing.extraExamples;Object.assign(existing,data)
- }else record(db,{...data,manual:true},2,null);
+ }else record(db,{...data,manual:true},0,null);
  save();
  if(!persisted){db=JSON.parse(old);return fail('Не удалось сохранить слово в этом браузере.')}
  if(!editId){usage?.count('add_word');query='';dictFilter=0;dictPage=0}
@@ -457,15 +457,16 @@ function visibleExamples(){
  return cardExamples(deck.card.w)
 }
 function flash(){
- const {w,reverse:rev}=deck.card,back=deck.back,loop=deck.kind==='loop',short=deck.short;
+ const {w,reverse:rev}=deck.card,back=deck.back,loop=deck.kind==='loop',short=deck.short,challenge=deck.kind==='challenge';
  const source=rev?w.ru:w.es,target=rev?w.es:w.ru;
  const pairs=visibleExamples(),index=deck.exampleIndex%Math.max(1,pairs.length);
  const pair=pairs[index],ex=pair?.[rev?1:0],tr=pair?.[rev?0:1];
  const lang=rev?'RU → ES':'ES → RU';
  const header=loop?backLine('Без конца','stop',iconBtn('pool','gear','Выбрать слова'))+
  line(btn('pool',esc(deck.name)+ico('down',15),'mini'),'<b>Карточка '+deck.turn+'</b>','loophead'):
+ challenge?backLine(deck.title,'deckback',iconBtn('challengeHelp','challengeInfo','Как устроен челлендж'))+challengeSteps():
  backLine(deck.title,'deckback')+(deck.list.length>1?turns(deck.i+1,deck.list.length):'');
- const prompt=back?(deck.checked==null?'':tag(deck.checked?'Верно!':'Сверь перевод',deck.checked?'s2':'s0')):tag(lang);
+ const prompt=back&&!challenge?(deck.checked==null?'':tag(deck.checked?'Верно!':'Сверь перевод',deck.checked?'s2':'s0')):tag(lang);
  const mode=loop?segment(['Устно','Письменно'],'loopy',Number(deck.writing)):segment(['С примерами','Кратко'],'short',Number(short));
  const html='<div class="paper '+(back?'back':'front')+'">'+
  line(prompt,iconBtn('sound','sound','Прослушать'))+
@@ -475,13 +476,72 @@ function flash(){
  '</button>'+exampleNav(pairs,index)+
  (back&&deck.answer?'<p class="answercopy">Твой ответ · '+esc(deck.answer)+'</p>':'')+
  (back&&(loop||!short)?conjugation(w):'')+
- (!back&&!pairs.length?ico('sun',26):'')+'</div>';
+ (!back&&!pairs.length?ico('sun',26):'')+(challenge?challengeSource(w):'')+'</div>';
  let controls;
  if(!back){
   controls=loop&&deck.writing?'<form id="translation"><input name="typed" autocomplete="off" placeholder="'+(rev?'Перевод на испанский':'Перевод на русский')+'" aria-label="Перевод" value="'+esc(deck.answer)+'" maxlength="100"><div class="pair">'+btn('flip','Не знаю','simple')+'<button type="submit" class="primary">Проверить</button></div></form>':btn('flip',ico('flip',21)+'Показать перевод')
- }else controls='<div class="rates">'+ratings.map((r,j)=>btn('rate:'+j,r,'s'+j)).join('')+'</div>';
- return main(header+mode+html+'<div class="controls">'+controls+'</div>','narrow activity flash')
+ }else if(challenge)controls=challengeRatings(w);
+ else controls='<div class="rates">'+ratings.map((r,j)=>btn('rate:'+j,r,'s'+j)).join('')+'</div>';
+ return main(header+mode+html+'<div class="controls">'+controls+'</div>','narrow activity flash'+(challenge?' challengeFlash':''))
 }
+function challengeSteps(){
+ const total=deck.list.length;
+ return '<div class="counter"><div class="challengeSteps" aria-hidden="true">'+
+  deck.list.map((_,i)=>'<i class="'+(i<deck.i?'filled':i===deck.i?'current':'')+'"></i>').join('')+
+  '</div><b>'+(deck.i+1)+' из '+total+'</b></div>'
+}
+function challengeSource(w){
+ const status=w.status??(w.base!=null?db.marks[w.base]:undefined);
+ const test=w.base!=null||w.origins?.includes('test');
+ const source=w.manual?'Вручную':test?'Тест':w.origins?.length?'Уроки':'Из курса';
+ return line('<span>'+ico(w.manual?'pencil':test?'test':'book',16)+source+'</span>',
+  status==null?tag('Новое','leveltag'):tag(ratings[status],'s'+status),'challengeSource')
+}
+function challengeRatings(w){
+ const timing=['Завтра','Через '+dayCount(challengeInterval(w)),'Не повторять'];
+ return '<div class="challengeRatings"><p>Когда повторить слово?</p><div class="rates">'+
+  ratings.map((r,j)=>btn('rate:'+j,r+'<small>'+timing[j]+'</small>','s'+j)).join('')+'</div></div>'
+}
+function openChallenge(){
+ const started=!!challengeForToday(db);
+ const run=startChallengeDay(db);
+ if(!run)return go('home');
+ const changed=repairChallenge(db);
+ if(!started||changed)save();
+ if(!db.challenge)return go('home');
+ const session=challengeSession(db);
+ if(!session)return go('challengeResult');
+ deck={...session,short:compactCards};
+ go('flash')
+}
+function rateChallenge(n){
+ if(!answerChallenge(db,deck,n))return openChallenge();
+ save();
+ const next=challengeSession(db);
+ if(!next){
+  if(inTelegram&&uiVersion('6.1'))tgRun(()=>tg.HapticFeedback.notificationOccurred('success'));
+  return go('challengeResult')
+ }
+ deck={...next,short:compactCards};
+ render()
+}
+// A backgrounded WebView can skip timers. Recheck before any action as well
+// as on foregrounding so yesterday's last answer never counts towards today.
+function refreshStudyDay(){
+ if(!loaded||db.last===today())return false;
+ rollover(db);
+ if(screen==='challengeResult'||(screen==='flash'&&deck.kind==='challenge')){
+  go('home');notify('Начался новый день. Челлендж обновлён.');return true
+ }
+ if(['home','cards','chart','anti'].includes(screen))render(true);
+ return false
+}
+function watchStudyDay(){
+ const now=new Date(),midnight=new Date(now);
+ midnight.setHours(24,0,0,50);
+ setTimeout(()=>{refreshStudyDay();watchStudyDay()},Math.max(100,midnight-now))
+}
+
 let compactCards=false;
 function startWarmup(){
  // Prefer review, then learning, then known words. Fill short dictionaries
@@ -515,6 +575,7 @@ function startLoop(n){
 }
 function rate(n){
  if(!deck.back)return;
+ if(deck.kind==='challenge')return rateChallenge(n);
  const {w}=deck.card;
  const item=markStudy(db,w,n,deck.kind==='set'||(deck.kind==='one'&&deck.exit==='unit'));
  if(n===2)deck.known++;
@@ -607,11 +668,12 @@ function selectTest(n){
   db.marks=db.attempt;db.attempt=[];db.demo=false;
   basics.forEach((w,j)=>{
    const known=dictionaryEntry(db,w.es);
+   if(known&&known.status!==db.marks[j])delete known.review;
    if(db.marks[j]===2)record(db,w,2,'test');
-   else if(known)known.status=db.marks[j]
+   else if(known)record(db,w,db.marks[j],'test')
   });
   const n=group(3).length;
-  save();finish('Тест завершён',n?'В твоей колоде '+wordCount(n)+'. Знакомые слова уже в словаре.':'Все слова знакомы! Пора начать урок.',0,n?['learn:3','Учить слова']:['book','Перейти к урокам'],['home','На главную'],true)
+  save();finish('Тест завершён',n?'Для повторения — '+wordCount(n)+'. Знакомые слова уже в словаре.':'Все слова знакомы! Пора начать урок.',0,n?['learn:3','Учить слова']:['book','Перейти к урокам'],['home','На главную'],true)
  }else{save();render()}
 }
 function question(){
@@ -621,7 +683,7 @@ function question(){
  (done?'<div class="feedback '+(ok?'good':'bad')+'" role="status"><b>'+(ok?'Верно!'+(quiz.added?' +5 XP':''):'Ответ — '+q.choices[q.correct])+'</b><p>'+q.why+'</p></div>':''),'quizbox')+
  (done?'<div class="controls">'+btn('next',quiz.i===2?'Результат':'Дальше')+'</div>':''),'narrow activity')
 }
-const screens={home,cards,book,unit:unitPage,topic:topicScreen,dict:dictionary,daily,detail,edit:editWord,chart:progress,awards,anti:antiGallery,test,flash,sentence,quiz:question,summary:results};
+const screens={home,challengeResult:challengeResults,cards,book,unit:unitPage,topic:topicScreen,dict:dictionary,daily,detail,edit:editWord,chart:progress,awards,anti:antiGallery,test,flash,sentence,quiz:question,summary:results};
 const dialog=$('#modal');
 function modal(title,body){
  dialog.innerHTML=line('<h2 id="modalTitle">'+title+'</h2>',iconBtn('close','close','Закрыть'))+body;
@@ -666,13 +728,16 @@ function go(to){
 function act(action){
  usage?.activity();
  const [a,p]=action.split(':'),n=Number(p);
- rollover(db);
+ if(refreshStudyDay())return;
  if(nav.some(t=>t[0]===a)){
   if(a==='book'&&screen!==a)usage?.count('course');
   if(a==='dict'&&screen!==a)usage?.count('dictionary');
   cardsFilter=-1;dictFilter=0;dictPage=0;query='';go(a);return
  }
  switch(a){
+ case 'challenge':openChallenge();break;
+ case 'challengeHelp':challengeHelp();break;
+ case 'challengeResult':go(challengeView(db).finished?'challengeResult':'home');break;
  case 'sync':if(dialog.open)dialog.close();sync.retry();break;
  case 'settings':settings();break;
  case 'reminder':reminders?.toggle();break;
@@ -700,8 +765,8 @@ function act(action){
  case 'pass':selectTest(0);break;
  case 'unsure':selectTest(1);break;
  case 'confirm':if(typed&&testText.trim())selectTest(testMark(testText,basics[db.attempt.length]));else if(testChoice!==null)selectTest(basics[db.attempt.length].correct===testChoice?2:0);break;
- case 'learn':startDeck(group(n).map(w=>({w,reverse:false})),'personal','Моя колода',screen==='summary'?'cards':screen);break;
- case 'one':startDeck([{w:basics[n]}],'one','Моя колода','cards');break;
+ case 'learn':startDeck(group(n).map(w=>({w,reverse:false})),'personal','Слова из теста',screen==='summary'?'cards':screen);break;
+ case 'one':startDeck([{w:basics[n]}],'one','Слова из теста','cards');break;
  case 'unit':if(screen!=='unit')from=screen==='home'?'home':'book';openUnit(n);break;
  case 'unitback':go(from);break;
  case 'unitpage':{const y=screen==='topic'?unitScroll:0;go('unit');$('.view').scrollTop=y;break}
@@ -845,6 +910,23 @@ function applyState(next){
   return
  }
  if(db.resetId!==old.resetId){go('home');return}
+ if(screen==='flash'&&deck.kind==='challenge'){
+  const updated=challengeForToday(db);
+  if(!updated)return go('home');
+  if(updated.answers.length===updated.cards.length)return go('challengeResult');
+  // A different device may have deleted a later card while this one is open.
+  if(repairChallenge(db)){
+   save();
+   if(!db.challenge)return go('home');
+   if(updated.answers.length===updated.cards.length)return go('challengeResult')
+  }
+  const session=challengeSession(db);
+  const sameCard=session.i===deck.i&&session.card.reverse===deck.card.reverse&&
+   session.card.w?.id===deck.card.w.id&&session.card.w?.es===deck.card.w.es&&session.card.w?.ru===deck.card.w.ru;
+  if(sameCard){deck.list=session.list;deck.card=session.card;return}
+  return openChallenge()
+ }
+ if(screen==='challengeResult'&&!challengeView(db).finished)return go('home');
  if(screen==='edit'&&!editId)return;
  if(screen==='edit'||screen==='detail'){
   const before=old.lex.find(w=>w.id===selectedWord),after=db.lex.find(w=>w.id===selectedWord);
@@ -891,17 +973,17 @@ function applyState(next){
 window.addEventListener('storage',event=>sync.receiveEvent(event));
 function flushSol(){sync.flush();usage?.flush(true)}
 window.addEventListener('pagehide',flushSol);
-function resumeSol(){sync.resume();reminders?.refresh()}
+function resumeSol(){refreshStudyDay();sync.resume();reminders?.refresh()}
 window.addEventListener('online',resumeSol);
 window.addEventListener('focus',()=>{resumeSol();usage?.activity()});
 if(reminders&&uiVersion('8.0')){
- tgRun(()=>tg.onEvent('activated',()=>{reminders.refresh();usage?.activity()}));
+ tgRun(()=>tg.onEvent('activated',()=>{resumeSol();usage?.activity()}));
  tgRun(()=>tg.onEvent('deactivated',()=>usage?.flush(true)))
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){flushSol();return}
  usage?.activity();
- if(loaded&&db.last!==today()){rollover(db);if(screen==='home'||screen==='chart'||screen==='anti')render()}
  resumeSol()
 });
 beginSol();
+watchStudyDay();

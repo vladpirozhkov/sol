@@ -101,6 +101,8 @@ function complete(d,u){
 function current(d){const n=course.findIndex((_,u)=>!complete(d,u));return n<0?9:n}
 function passed(d){return course.filter((_,u)=>complete(d,u)).length}
 function markStudy(d,w,status,track=false){
+ const previous=dictionaryEntry(d,w.es);
+ if(previous&&(previous.status!==status||status===2))delete previous.review;
  const b=basics.find(b=>same(b.es,w.es));
  if(b&&d.marks.length)d.marks[b.base]=status;
  if(track&&w.u!=null)d.seen[w.id]=true;

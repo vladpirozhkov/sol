@@ -1,0 +1,174 @@
+/* The title, status and mascot stay together across the two dashboard layouts. */
+.challengeDaily{
+ container-type:inline-size;min-width:0;align-self:center;
+ --challenge-ink:#342219;--challenge-green:#21684d
+}
+.challengePanel{
+ container-type:size;position:relative;isolation:isolate;overflow:hidden;
+ height:188px;height:clamp(128px,57.32cqi,300px);border-radius:clamp(20px,7cqi,30px);
+ background:#ffcb14;color:var(--challenge-ink)
+}
+.challengeDaily.complete{--challenge-ink:#164b3d}
+.complete .challengePanel{background:linear-gradient(135deg,#dcf8eb,#b6ebd5)}
+/* Only the upper third of the original banner sprite is the running orange. */
+.challengeArt{
+ position:absolute;z-index:-1;pointer-events:none;right:0;bottom:0;
+ height:82%;aspect-ratio:1.17;max-width:54%;
+ background:linear-gradient(#ffcb14,transparent 5%,transparent 96%,#ffcb14),
+  linear-gradient(90deg,#ffcb14,transparent 5%),url(banners.webp) right top/171% 302% no-repeat
+}
+.complete .challengeArt{
+ height:83.4%;aspect-ratio:1;right:2.8%;bottom:1%;max-width:48%;
+ background:url(rest.webp) center/contain no-repeat
+}
+.challengeTitle,.challengeCount,.challengeDetail,.challengeButton{
+ position:absolute;left:5.2%;white-space:nowrap;line-height:1.15
+}
+.challengeTitle{
+ top:0;left:0;width:100%;height:26.6%;min-height:33px;padding:0 5.2%;justify-content:flex-start;
+ font-size:clamp(15px,5.63cqw,25px);letter-spacing:-.028em;-webkit-text-stroke:.026em;gap:.38em
+}
+.challengeTitle:focus-visible{outline-offset:-5px;border-radius:20px}
+.challengeTitle svg{width:1.14em;height:1.14em}
+.challengeTitle svg:last-child{margin-left:auto;width:1em;height:1em}
+.challengeCount{
+ display:flex;align-items:center;gap:.26em;top:39%;transform:translateY(-50%);
+ font-size:clamp(24px,min(10.65cqw,19cqh),54px);
+ letter-spacing:-.032em;-webkit-text-stroke:.027em
+}
+.complete .challengeCount{font-size:clamp(20px,min(7.5cqw,15cqh),39px)}
+.challengeCheck{
+ border-radius:50%;background:#21684d;color:white;width:1em;height:1em;display:grid;place-items:center
+}
+.challengeCheck svg{width:65%;height:65%}
+.challengeDetail{
+ top:55%;transform:translateY(-50%);width:43%;font-weight:700;
+ font-size:clamp(11.5px,3.8cqw,17px);letter-spacing:-.021em
+}
+.complete .challengeDetail{font-size:clamp(12px,4.12cqw,18px);letter-spacing:0}
+.challengeDetail .bar{width:91%;background:#ffe787;height:clamp(5px,3.7cqh,10px)}
+.challengeDetail .bar i{background:var(--challenge-ink)}
+.challengeButton{
+ bottom:9%;height:23.4%;min-height:34px;max-height:58px;
+ color:white;background:var(--challenge-ink);border-radius:99px;
+ font-size:clamp(14px,5cqw,21px);padding-inline:1.2em;gap:.45em;min-width:37.5%
+}
+.challengeButton svg{width:1.06em;height:1.06em}
+.challengeButton.resume{font-size:clamp(13px,4.7cqw,20px);padding-inline:.75em}
+.complete .challengeButton{min-width:34%}
+.challengeWhen,.challengeWhen span{display:flex;align-items:center;gap:.35em}
+.challengeWhen{
+ justify-content:space-between;padding:clamp(7px,3cqi,14px) 2px 0;color:var(--muted);
+ font-weight:700;font-size:clamp(12px,4.06cqi,16px);line-height:1.32
+}
+.challengeWhen svg{width:1.22em;height:1.22em}
+.challengeWhen span:last-child{text-align:right}
+.complete .challengeWhen span:last-child{color:var(--challenge-green)}
+@container (max-width:306px){
+ .challengeWhen{letter-spacing:-.02em;padding-inline:0}
+ .challengeWhen svg{width:1.1em}
+}
+@container (max-height:155px){
+ .challengeButton{bottom:6.5%}
+ .challengeArt{height:80%}
+}
+@media(min-width:761px) and (max-height:810px){
+ .challengePanel{max-height:236px}
+}
+/* Budget for the greeting, XP, practice and Telegram controls outside the card. */
+@container (max-width:760px) and (min-height:0px){
+ .dashboard{--challenge-space:480px}
+ .dashboard .tgJoin+.overview{--challenge-extra:45px}
+ .dashboard .challengePanel{max-height:max(128px,calc(100cqh - var(--challenge-space) - var(--challenge-extra,0px)))}
+ .dashboard .overview{gap:16px}
+ .dashboard .section{margin:18px 0 12px}
+}
+@container (max-width:760px) and (max-height:675px){
+ .dashboard{--challenge-space:416px}
+ .dashboard .overview{gap:12px}
+ .dashboard .section{margin:14px 0 9px}
+}
+@container (max-width:760px) and (max-height:555px){
+ .dashboard{--challenge-space:344px}
+ .dashboard .tgJoin+.overview{--challenge-extra:33px}
+ .dashboard .overview{gap:10px}
+ .dashboard .section{margin:11px 0 7px}
+}
+@container (max-width:760px) and (max-height:498px){
+ header+.view .dashboard{padding-block:1px 5px}
+ .dashboard .heading{margin-bottom:4px}
+ .dashboard h1{font-size:23px}
+ .dashboard .tgJoin{padding:2px 0;margin-bottom:4px;letter-spacing:-.02em}
+ .dashboard .section{margin:8px 0 5px}
+ .dashboard .practicegrid{gap:5px}
+ .dashboard .practice{padding-block:6px}
+ .dashboard .overview{gap:7px}
+ .dashboard .challengeWhen{padding-top:5px}
+}
+
+/* Completion and review intervals */
+.challengeResults{
+ max-width:490px;display:flex;flex-direction:column;justify-content:space-between;
+ min-height:min(100%,850px);gap:clamp(12px,3cqh,24px);text-align:center;
+ padding-block:clamp(10px,2.2cqh,22px) calc(var(--safe-bottom) + 10px)
+}
+.challengeResults .backline{margin:0}
+.challengeSuccess{font-weight:700;font-size:17px}
+.challengeRest{
+ width:clamp(96px,20cqh,174px);aspect-ratio:1;margin:0 auto 5px;position:relative;
+ background:url(rest.webp) center/contain no-repeat
+}
+.challengeRest .challengeCheck{position:absolute;right:4%;bottom:8%;font-size:30px;box-shadow:0 0 0 3px white}
+.challengeSuccess h1{font-size:32px}
+.challengeSuccess p{margin-block:5px}
+.challengeSuccess>b{font-size:15px;color:#21684d}
+.challengeScores{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.challengeScores div{
+ display:grid;place-content:center;min-height:clamp(65px,11.8cqh,90px);
+ border-radius:17px;font-size:14px;font-weight:700
+}
+.challengeScores b{font-size:27px}
+.challengeResults .row{padding-block:12px}
+.challengeResults .desc strong{font-size:18px}
+.challengeResults>p{max-width:325px;align-self:center;color:var(--muted);font-size:15px}
+.challengeResults .simple{color:#6740ac}
+.challengeHelp h3:not(:first-child){margin-top:16px}
+.challengeHelp p{font-size:15px;margin-top:8px}
+.challengeHelp p:last-child{color:#21684d;font-weight:700}
+.challengeHelp div{
+ display:flex;align-items:center;gap:8px;font-size:14px;padding:12px;border-radius:15px;margin-top:8px
+}
+.challengeHelp b{flex:0 0 5.9em}
+@container (max-height:675px){
+ .challengeResults{gap:10px}
+ .challengeResults .challengeRest{width:clamp(80px,16.5cqh,110px)}
+ .challengeSuccess h1{font-size:27px}
+ .challengeSuccess p{font-size:15px}
+ .challengeScores div{min-height:60px}
+ .challengeScores b{font-size:23px}
+ .challengeResults .row{min-height:60px;padding-block:9px}
+ .challengeResults .primary,.challengeResults .simple{min-height:43px;padding-block:8px}
+}
+
+/* The challenge uses the standard audio, examples and conjugation card. */
+.challengeFlash .backline{font-size:clamp(15px,4.64vw,19px)}
+.challengeSteps{flex:1;display:flex;gap:2px}
+.challengeSteps i{height:10px;flex:1;border-radius:3px;background:#eee6d9}
+.challengeSteps .filled{background:#ee7035}
+.challengeSteps .current{background:#ffbe2e}
+.challengeSource{width:100%;border-top:1px solid var(--border);padding-top:10px;font-size:13px;font-weight:700;color:var(--muted)}
+.front .challengeSource{border-color:#e6b645;color:var(--ink)}
+.challengeSource span{display:inline-flex;align-items:center;gap:5px}
+.challengeSource .tag{font-size:12px;padding:5px 13px}
+.challengeFlash .paper:not(:has(.forms)){min-height:min(42cqh,292px)}
+.challengeRatings{width:100%}
+.challengeRatings p{text-align:center;font-size:14px;font-weight:700;color:var(--muted);margin:0 0 8px}
+.challengeRatings .rates button{flex-wrap:nowrap;flex-direction:column;line-height:1.15;min-height:56px;padding:7px 2px}
+.challengeRatings small{font-size:clamp(11px,3.2vw,13px);font-weight:400}
+@container(max-height:650px){
+ .challengeSource{padding-top:5px}
+ .challengeFlash .backline,.challengeFlash .counter{margin-bottom:8px}
+ .challengeFlash .paper{gap:5px;margin-top:10px;padding-block:9px}
+ .challengeFlash .controls{margin-top:13px}
+ .challengeRatings .rates button{min-height:47px}
+}

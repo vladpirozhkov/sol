@@ -11,6 +11,9 @@ function mergeStudy(base, local, remote) {
     // A confirmed reset supersedes all progress from an earlier generation.
     return copy(reset(remote) !== reset(base) ? remote : local);
   }
+  // A retried reset can already be acknowledged remotely, while the local
+  // common ancestor still has IDs and a challenge from the old generation.
+  if (reset(base) !== reset(remote)) base = fresh(false);
 
   const equal = (x, y) => x === y || (Array.isArray(x) && Array.isArray(y)
     && x.length === y.length && x.every((v, i) => equal(v,y[i])));
@@ -18,6 +21,16 @@ function mergeStudy(base, local, remote) {
   const pick = (b, l, r) => equal(b, r) ? l : r;
   const union = (a, b) => Array.from(new Set([...a, ...b]));
   const out = copy(remote);
+  // An answer is meaningful only in the ordering it was given in. Keep one
+  // whole run. Even a short completed run must stay closed until tomorrow.
+  const completed = c => c.answers.length === c.cards.length;
+  const ahead = (a, b) => !b || (a.day !== b.day ? a.day > b.day :
+    completed(a) !== completed(b) ? completed(a) : a.answers.length > b.answers.length);
+  let winner;
+  for (const s of [remote, local, base]) {
+    if (s.challenge && ahead(s.challenge, winner?.challenge)) winner = s;
+  }
+  if (winner) out.challenge = copy(winner.challenge);
   // Personal bests never decrease within one reset generation. A legacy
   // device may send a snapshot without the optional records object.
   for (const source of [base, local]) {
@@ -55,6 +68,35 @@ function mergeStudy(base, local, remote) {
   // may have assigned d42 to unrelated cards or added the same word twice.
   const index = list => new Map(list.map(w => [w.id, w]));
   const old = index(base.lex), ours = index(local.lex), theirs = index(remote.lex);
+  // Resolve by spelling before remapping d-IDs. A lesson and a dictionary
+  // card can refer to the same word on two devices.
+  function answers(state, lex) {
+    const result = new Map(), run = state.challenge;
+    run?.answers.forEach((value, i) => {
+      const id = run.cards[i][0], w = lex.get(id) || byId.get(id);
+      if (w) result.set(clean(w.es), value);
+    });
+    return result;
+  }
+  const localAnswers = answers(local, ours), remoteAnswers = answers(remote, theirs);
+  function mergeRating(item, b, l, r) {
+    // An interval belongs to its rating. Combining fields independently
+    // could restore a deleted interval after "Знаю" or attach the wrong due date.
+    const key = clean(item.es);
+    const left = localAnswers.get(key) === l.status;
+    const right = remoteAnswers.get(key) === r.status;
+    let chosen = b && equal([b.status,b.review], [r.status,r.review]) ? l : r;
+    if (left && right && (l.status !== r.status || !equal(l.review,r.review))) {
+      chosen = winner === local ? l : r;
+    } else if (!b && left && !right) chosen = l;
+    item.status = chosen.status;
+    if (chosen.review && chosen.status !== 2) item.review = [...chosen.review];
+    else delete item.review;
+    if ((left || right) && out.marks.length) {
+      const basic = basics.find(w => clean(w.es) === key);
+      if (basic) out.marks[basic.base] = item.status;
+    }
+  }
   const remoteNames = new Map(remote.lex.map(w => [clean(w.es), w.id]));
   const byName = new Map();
   const remap = new Map();
@@ -74,11 +116,12 @@ function mergeStudy(base, local, remote) {
       continue;
     }
     const item = copy(r);
-    for (const key of ['es','ru','forms','accept','manual','status']) {
+    for (const key of ['es','ru','forms','accept','manual']) {
       const value = pick(b[key], l[key], r[key]);
       if (value === undefined) delete item[key];
       else item[key] = copy(value);
     }
+    mergeRating(item, b, l, r);
     // Pick the whole edited set. Never mix a translation with examples
     // for a different word after a rename, deletion or offline edit.
     const samples = w => [w.ex,w.tr,w.extraExamples];
@@ -113,6 +156,7 @@ function mergeStudy(base, local, remote) {
     const already = byName.get(clean(item.es));
     if (already) {
       remap.set(l.id, already.id);
+      mergeRating(already, null, item, already);
       already.origins = union(already.origins, item.origins);
       if (item.manual && !already.manual) {
         already.manual = true;
@@ -149,6 +193,22 @@ function mergeStudy(base, local, remote) {
       k = 'card:' + (remap.get(id) || id);
     }
     out.earned[k] = Math.max(value, out.earned[k] || 0);
+  }
+
+  if (winner === local) {
+    const mapped = new Set();
+    for (const card of out.challenge.cards) {
+      const id = card[0];
+      if (!id.startsWith('d')) continue;
+      // Deleted entries may have no card credit. Reserve a tombstone instead
+      // of silently asking about a different word that used the same ID.
+      let target = remap.get(id) || id;
+      if (mapped.has(target) || (!remap.has(id) && Number(id.slice(1)) > base.serial && theirs.has(id))) {
+        target = 'd' + (++out.serial);
+      }
+      card[0] = target;
+      mapped.add(target);
+    }
   }
 
   // Current-day credits have unique keys, even after retrying an acknowledged

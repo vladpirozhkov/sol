@@ -4,8 +4,8 @@ const web=path.join(__dirname,'../web'),dest=path.join(__dirname,'../dist/mobile
 const text=n=>fs.readFileSync(path.join(web,n),'utf8');
 const base64=n=>fs.readFileSync(path.join(web,n)).toString('base64');
 let shell=text('index.html').replace(/<link rel="preload"[^>]+>/g,'').replace(/<meta http-equiv="Content-Security-Policy".*?>/,'');
-const css=text('style.css').replace(/url\(([^)]+\.(woff|webp))\)/g,(_,file,t)=>'url(data:'+(t==='woff'?'font/woff':'image/webp')+';base64,'+base64(file)+')');
-shell=shell.replace(/<link rel="stylesheet"[^>]+>/,'<style>'+css+'</style>');
+const css=(text('style.css')+text('challenge.css')).replace(/url\(([^)]+\.(woff|webp))\)/g,(_,file,t)=>'url(data:'+(t==='woff'?'font/woff':'image/webp')+';base64,'+base64(file)+')');
+shell=shell.replace(/<link rel="stylesheet"[^>]+>/g,()=>'').replace('</head>',()=>'<style>'+css+'</style></head>');
 const scripts=[];
 shell=shell.replace(/<script [^>]*src="([^"?]+)[^"]*"[^>]*><\/script>/g,(_,s)=>{if(!s.startsWith('https:'))scripts.push(s==='config.js'?"const SOL_CONFIG={botId:'',botName:'Sol_bot_app',endpoint:'mock'};":text(s));return ''});
 const end='</'+'script>';
@@ -65,11 +65,21 @@ function boot(){
     let b=el.getBoundingClientRect();if(!el.contains(doc.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))problems.push('недоступна '+(el.dataset.do||el.className||el.tagName));
     win.scrollTo(0,0);
    }
-   if((step==='главная'||step.startsWith('медали '))&&overs.length)problems.push('лишний скролл '+overs.join(','));
+   if((['главная','продолжение','пройдено'].includes(step)||step.startsWith('медали '))&&overs.length)problems.push('лишний скролл '+overs.join(','));
    rows.push({name,step,problems,overs});
   }
   try {
    await check('главная');
+   await act('challengeHelp');await check('справка челленджа');await act('close');
+   await act('challenge');await check('челлендж');await act('flip');await check('ответ челленджа');
+   await act('rate:0');await act('deckback');await check('продолжение');
+   await act('challenge');
+   for(let j=1;j<20;j++){await act('flip');await act('rate:'+(j%3))}
+   await check('итоги челленджа');await act('home');await check('пройдено');
+   await act('challengeResult');await act('home');
+   // Isolate challenge XP and word marks from the remaining new-account fixtures.
+   const reset=doc.createElement('script');reset.textContent='applyState(fresh(false))';doc.body.append(reset);
+
    await size(h,w);await check('поворот');await size(w,h);await check('возврат');
    await act('chart');await check('прогресс');await act('settings');await check('настройки');await act('close');
    // On a fresh profile the only control is Back, above the read-only list.
